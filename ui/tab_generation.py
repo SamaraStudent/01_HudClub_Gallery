@@ -19,8 +19,8 @@ def render_tab():
             item['is_active_user'] = item.get('is_active', False)
     save_hashtags(hashtags_data)
 
-    # Переключатель синхронизации
-    sync_mode = ui.switch('Синхронизировать наборы (Общая выставка = Страницы авторов)', value=True).classes('mb-6 text-lg font-bold text-blue-600')
+    # Создаем переключатель (свитч)
+    sync_mode = ui.switch('Синхронизировать хештеги', value=True).classes('text-lg font-bold text-blue-600')
 
     def get_cat_items(cat_name):
         return [item for item in hashtags_data if item.get('category') == cat_name]
@@ -53,9 +53,6 @@ def render_tab():
                             menu_cbs = []
                             for item in cat_items:
                                 cb = ui.checkbox(item['hashtag'], value=item.get(field, False))
-                                if is_user_set:
-                                    # Блокируем чекбоксы, если синхронизация включена
-                                    cb.bind_enabled_from(sync_mode, 'value', backward=lambda v: not v)
                                 menu_cbs.append(cb)
                                 
                                 def on_child_change(e, it=item, m_btn=main_btn, c_items=cat_items, f=field):
@@ -100,12 +97,12 @@ def render_tab():
 
     @ui.refreshable
     def render_row_all():
-        ui.label('Набор для Общей выставки (all_photos.html)').classes('text-lg font-bold text-gray-700 mt-2 mb-2')
+        ui.label('Набор для Общей выставки').classes('text-lg font-bold text-gray-700 mt-2 mb-2')
         create_row('is_active', is_user_set=False)
 
     @ui.refreshable
     def render_row_user():
-        ui.label('Набор для Страниц авторов (user_*.html)').classes('text-lg font-bold text-gray-700 mt-4 mb-2')
+        ui.label('Набор для Страниц авторов').classes('text-lg font-bold text-gray-700 mt-4 mb-2')
         create_row('is_active_user', is_user_set=True)
 
     def refresh_all_rows():
@@ -118,13 +115,37 @@ def render_tab():
             for item in hashtags_data:
                 item['is_active_user'] = item.get('is_active', False)
             save_hashtags(hashtags_data)
-        render_row_user.refresh() # Обновляем UI, чтобы разблокировать/заблокировать чекбоксы
+            refresh_all_rows()
 
     sync_mode.on_value_change(on_sync_change)
 
-    # Отрисовка
+    # --- Отрисовка ---
+    # 1. Первый набор
     render_row_all()
-    render_row_user()
+
+    # 2. Переключатель по центру (вынимаем его из контекста и ставим посередине)
+    with ui.row().classes('w-full justify-center my-6'):
+        sync_mode.move()
+
+    # 3. Второй набор (оборачиваем в контейнер для управления прозрачностью)
+    user_container = ui.column().classes('w-full transition-opacity duration-300')
+    with user_container:
+        render_row_user()
+
+    # Функция, которая делает блок серым и некликабельным, когда синхронизация включена
+    def update_user_block_state():
+        if sync_mode.value:
+            # Включаем синхронизацию: делаем блок полупрозрачным и запрещаем клики
+            user_container.classes(add='opacity-40 pointer-events-none')
+        else:
+            # Выключаем синхронизацию: убираем эффекты, блок снова активен
+            user_container.classes(remove='opacity-40 pointer-events-none')
+
+    # Привязываем эту функцию к событию переключения тумблера
+    sync_mode.on_value_change(update_user_block_state)
+
+    # Вызываем функцию один раз при загрузке, чтобы установить начальное состояние
+    update_user_block_state()
 
     # Блок генерации
     with ui.row().classes('mb-4 gap-4 items-center mt-8'):
@@ -152,7 +173,6 @@ def render_tab():
             log_area.push(message)
         
         try:
-            # Передаем ОБА набора в генератор
             success = await run.io_bound(run_generation, tags_all, tags_user, gui_log)
             if success:
                 log_area.push("\n✅ САЙТ УСПЕШНО СГЕНЕРИРОВАН!")
