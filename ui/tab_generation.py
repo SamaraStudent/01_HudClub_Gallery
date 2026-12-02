@@ -19,7 +19,7 @@ def render_tab():
             item['is_active_user'] = item.get('is_active', False)
     save_hashtags(hashtags_data)
 
-    # Создаем переключатель (свитч)
+    # Переменная для переключателя создается здесь, но размещается ниже
     sync_mode = ui.switch('Синхронизировать хештеги', value=True).classes('text-lg font-bold text-blue-600')
 
     def get_cat_items(cat_name):
@@ -63,7 +63,11 @@ def render_tab():
                                     save_hashtags(hashtags_data)
                                     update_main_icon(m_btn, c_items, f)
                                     if sync_mode.value:
-                                        refresh_all_rows()
+                                        # Обновляем ТОЛЬКО противоположный ряд, чтобы текущее меню не закрывалось
+                                        if f == 'is_active':
+                                            render_row_user.refresh()
+                                        else:
+                                            render_row_all.refresh()
                                 
                                 cb.on_value_change(on_child_change)
 
@@ -80,7 +84,11 @@ def render_tab():
                                     cb.value = target_val
                                 update_main_icon(m_btn, c_items, f)
                                 if sync_mode.value:
-                                    refresh_all_rows()
+                                    # Обновляем ТОЛЬКО противоположный ряд
+                                    if f == 'is_active':
+                                        render_row_user.refresh()
+                                    else:
+                                        render_row_all.refresh()
 
                             main_btn.on('click.stop', on_main_click)
                     
@@ -117,34 +125,33 @@ def render_tab():
             save_hashtags(hashtags_data)
             refresh_all_rows()
 
-    sync_mode.on_value_change(on_sync_change)
+    def update_user_block_state():
+        if sync_mode.value:
+            # Делаем блок полупрозрачным и запрещаем клики
+            user_container.classes(add='opacity-40 pointer-events-none')
+        else:
+            # Убираем эффекты
+            user_container.classes(remove='opacity-40 pointer-events-none')
 
-    # --- Отрисовка ---
+    # Привязываем оба обработчика к переключателю
+    sync_mode.on_value_change(on_sync_change)
+    sync_mode.on_value_change(update_user_block_state)
+
+    # --- Сборка интерфейса ---
+    
     # 1. Первый набор
     render_row_all()
 
-    # 2. Переключатель по центру (вынимаем его из контекста и ставим посередине)
+    # 2. Переключатель по центру
     with ui.row().classes('w-full justify-center my-6'):
-        sync_mode.move()
+        sync_mode.move() # Перемещаем созданный ранее переключатель сюда
 
-    # 3. Второй набор (оборачиваем в контейнер для управления прозрачностью)
+    # 3. Второй набор (с контейнером для деактивации)
     user_container = ui.column().classes('w-full transition-opacity duration-300')
     with user_container:
         render_row_user()
-
-    # Функция, которая делает блок серым и некликабельным, когда синхронизация включена
-    def update_user_block_state():
-        if sync_mode.value:
-            # Включаем синхронизацию: делаем блок полупрозрачным и запрещаем клики
-            user_container.classes(add='opacity-40 pointer-events-none')
-        else:
-            # Выключаем синхронизацию: убираем эффекты, блок снова активен
-            user_container.classes(remove='opacity-40 pointer-events-none')
-
-    # Привязываем эту функцию к событию переключения тумблера
-    sync_mode.on_value_change(update_user_block_state)
-
-    # Вызываем функцию один раз при загрузке, чтобы установить начальное состояние
+        
+    # Устанавливаем начальное состояние контейнера (серый/активный)
     update_user_block_state()
 
     # Блок генерации
