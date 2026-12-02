@@ -13,7 +13,7 @@
         {{ u.name }}
     </h2>
     <div class="gallery">
-        {% for img in u.photos %}
+        {% for img in u.photos_all %}
             {% with fancybox_group="all_gallery" %}
                 {% include 'partials/gallery_item.html' %}
             {% endwith %}

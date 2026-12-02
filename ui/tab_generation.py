@@ -2,65 +2,132 @@ from nicegui import ui, run
 from core.generator import run_generation
 from core.hashtag_manager import load_hashtags, save_hashtags
 
-def update_main_icon(m_btn, c_items):
-    act = sum(1 for i in c_items if i['is_active'])
-    if act == len(c_items) and act > 0:
-        m_btn.props('icon="check_box"')
-    elif act == 0:
-        m_btn.props('icon="check_box_outline_blank"')
-    else:
-        m_btn.props('icon="indeterminate_check_box"')
+CATEGORIES = [
+    ("Живопись", "Живопись"), 
+    ("Рисунок", "Рисунок"), 
+    ("Композиция", "Композиция"), 
+    ("Декоративная живопись и композиция", "Декоративка"), 
+    ("Пленэр", "Пленэр")
+]
 
 def render_tab():
     hashtags_data = load_hashtags()
-    menu_refs = []
+    
+    # Убеждаемся, что у всех хештегов есть поле is_active_user
+    for item in hashtags_data:
+        if 'is_active_user' not in item:
+            item['is_active_user'] = item.get('is_active', False)
+    save_hashtags(hashtags_data)
 
-    with ui.row().classes('w-full items-start justify-start gap-4 mb-8 flex-nowrap'):
-        for json_cat_name, display_name in [("Живопись", "Живопись"), ("Рисунок", "Рисунок"), ("Композиция", "Композиция"), ("Декоративная живопись и композиция", "Декоративка"), ("Пленэр", "Пленэр")]:
-            cat_items = [item for item in hashtags_data if item.get('category') == json_cat_name]
-            
-            with ui.column().classes('w-64 shrink-0 relative'):
-                with ui.row().classes('bg-blue-500 text-white p-2 rounded-md w-full items-center no-wrap cursor-pointer hover:bg-blue-600 transition-colors') as header:
-                    main_btn = ui.button().props('flat dense color="white"').classes('p-0 min-h-0')
-                    update_main_icon(main_btn, cat_items)
-                    lbl = ui.label(display_name).classes('font-bold ml-2 flex-grow')
-                    icon = ui.icon('expand_more').classes('text-white/80 transition-transform duration-200')
+    # Переключатель синхронизации
+    sync_mode = ui.switch('Синхронизировать наборы (Общая выставка = Страницы авторов)', value=True).classes('mb-6 text-lg font-bold text-blue-600')
+
+    def get_cat_items(cat_name):
+        return [item for item in hashtags_data if item.get('category') == cat_name]
+
+    def update_main_icon(m_btn, c_items, field):
+        act = sum(1 for i in c_items if i.get(field))
+        if act == len(c_items) and act > 0:
+            m_btn.props('icon="check_box"')
+        elif act == 0:
+            m_btn.props('icon="check_box_outline_blank"')
+        else:
+            m_btn.props('icon="indeterminate_check_box"')
+
+    def create_row(field, is_user_set):
+        menu_refs = []
+        with ui.row().classes('w-full items-start justify-start gap-4 mb-4 flex-nowrap'):
+            for json_cat_name, display_name in CATEGORIES:
+                cat_items = get_cat_items(json_cat_name)
                 
-                with ui.menu().classes('p-0 w-64 shadow-lg border border-gray-200 rounded-md') as menu:
-                    menu_refs.append(menu)
-                    with ui.column().classes('p-2 max-h-[400px] overflow-y-auto gap-1 bg-white w-full'):
-                        menu_cbs = []
-                        for item in cat_items:
-                            cb = ui.checkbox(item['hashtag'], value=item['is_active'])
-                            menu_cbs.append(cb)
-                            def on_child_change(e, it=item, m_btn=main_btn, c_items=cat_items):
-                                it['is_active'] = e.value
+                with ui.column().classes('w-64 shrink-0 relative'):
+                    with ui.row().classes('bg-blue-500 text-white p-2 rounded-md w-full items-center no-wrap cursor-pointer hover:bg-blue-600 transition-colors') as header:
+                        main_btn = ui.button().props('flat dense color="white"').classes('p-0 min-h-0')
+                        update_main_icon(main_btn, cat_items, field)
+                        lbl = ui.label(display_name).classes('font-bold ml-2 flex-grow')
+                        icon = ui.icon('expand_more').classes('text-white/80 transition-transform duration-200')
+                    
+                    with ui.menu().classes('p-0 w-64 shadow-lg border border-gray-200 rounded-md') as menu:
+                        menu_refs.append(menu)
+                        with ui.column().classes('p-2 max-h-[400px] overflow-y-auto gap-1 bg-white w-full'):
+                            menu_cbs = []
+                            for item in cat_items:
+                                cb = ui.checkbox(item['hashtag'], value=item.get(field, False))
+                                if is_user_set:
+                                    # Блокируем чекбоксы, если синхронизация включена
+                                    cb.bind_enabled_from(sync_mode, 'value', backward=lambda v: not v)
+                                menu_cbs.append(cb)
+                                
+                                def on_child_change(e, it=item, m_btn=main_btn, c_items=cat_items, f=field):
+                                    it[f] = e.value
+                                    if sync_mode.value:
+                                        it['is_active'] = e.value
+                                        it['is_active_user'] = e.value
+                                    save_hashtags(hashtags_data)
+                                    update_main_icon(m_btn, c_items, f)
+                                    if sync_mode.value:
+                                        refresh_all_rows()
+                                
+                                cb.on_value_change(on_child_change)
+
+                            def on_main_click(m_btn=main_btn, c_items=cat_items, m_cbs=menu_cbs, f=field):
+                                act = sum(1 for i in c_items if i.get(f))
+                                target_val = not (act == len(c_items) and act > 0)
+                                for it in c_items: 
+                                    it[f] = target_val
+                                    if sync_mode.value:
+                                        it['is_active'] = target_val
+                                        it['is_active_user'] = target_val
                                 save_hashtags(hashtags_data)
-                                update_main_icon(m_btn, c_items)
-                            cb.on_value_change(on_child_change)
+                                for cb in m_cbs: 
+                                    cb.value = target_val
+                                update_main_icon(m_btn, c_items, f)
+                                if sync_mode.value:
+                                    refresh_all_rows()
 
-                        def on_main_click(m_btn=main_btn, c_items=cat_items, m_cbs=menu_cbs):
-                            act = sum(1 for i in c_items if i['is_active'])
-                            target_val = not (act == len(c_items) and act > 0)
-                            for it in c_items: it['is_active'] = target_val
-                            save_hashtags(hashtags_data)
-                            for cb in m_cbs: cb.value = target_val
-                            update_main_icon(m_btn, c_items)
+                            main_btn.on('click.stop', on_main_click)
+                    
+                    def on_menu_toggle(e, ic=icon):
+                        if e.value: ic.classes(add='rotate-180')
+                        else: ic.classes(remove='rotate-180')
+                    menu.on_value_change(on_menu_toggle)
+                    
+                    def open_menu(m=menu):
+                        for m_ref in menu_refs:
+                            if m_ref != m: m_ref.close()
+                        m.open()
+                    header.on('click', open_menu)
 
-                        main_btn.on('click.stop', on_main_click)
-                
-                def on_menu_toggle(e, ic=icon):
-                    if e.value: ic.classes(add='rotate-180')
-                    else: ic.classes(remove='rotate-180')
-                menu.on_value_change(on_menu_toggle)
-                
-                def open_menu(m=menu):
-                    for m_ref in menu_refs:
-                        if m_ref != m: m_ref.close()
-                    m.open()
-                header.on('click', open_menu)
+    @ui.refreshable
+    def render_row_all():
+        ui.label('Набор для Общей выставки (all_photos.html)').classes('text-lg font-bold text-gray-700 mt-2 mb-2')
+        create_row('is_active', is_user_set=False)
 
-    with ui.row().classes('mb-4 gap-4 items-center'):
+    @ui.refreshable
+    def render_row_user():
+        ui.label('Набор для Страниц авторов (user_*.html)').classes('text-lg font-bold text-gray-700 mt-4 mb-2')
+        create_row('is_active_user', is_user_set=True)
+
+    def refresh_all_rows():
+        render_row_all.refresh()
+        render_row_user.refresh()
+
+    def on_sync_change():
+        if sync_mode.value:
+            # Если включили синхронизацию, копируем всё из первого набора во второй
+            for item in hashtags_data:
+                item['is_active_user'] = item.get('is_active', False)
+            save_hashtags(hashtags_data)
+        render_row_user.refresh() # Обновляем UI, чтобы разблокировать/заблокировать чекбоксы
+
+    sync_mode.on_value_change(on_sync_change)
+
+    # Отрисовка
+    render_row_all()
+    render_row_user()
+
+    # Блок генерации
+    with ui.row().classes('mb-4 gap-4 items-center mt-8'):
         generate_btn = ui.button('Сгенерировать сайт', icon='play_arrow').classes('bg-blue-500 text-white font-bold px-6 py-2 rounded-md hover:bg-blue-600 transition-colors shadow-none')
         spinner = ui.spinner(size='lg', color='blue').classes('hidden')
 
@@ -68,8 +135,10 @@ def render_tab():
     log_area = ui.log(max_lines=100).classes('w-full h-48 font-mono text-sm bg-gray-900 text-green-400 border border-gray-700 rounded-md')
 
     async def start_generation():
-        selected_tags = [item['hashtag'] for item in hashtags_data if item['is_active']]
-        if not selected_tags:
+        tags_all = [item['hashtag'] for item in hashtags_data if item.get('is_active')]
+        tags_user = [item['hashtag'] for item in hashtags_data if item.get('is_active_user')]
+        
+        if not tags_all and not tags_user:
             ui.notify('Выберите хотя бы один хештег!', type='warning')
             return
         
@@ -83,7 +152,8 @@ def render_tab():
             log_area.push(message)
         
         try:
-            success = await run.io_bound(run_generation, selected_tags, gui_log)
+            # Передаем ОБА набора в генератор
+            success = await run.io_bound(run_generation, tags_all, tags_user, gui_log)
             if success:
                 log_area.push("\n✅ САЙТ УСПЕШНО СГЕНЕРИРОВАН!")
                 ui.notify('Генерация завершена!', type='positive')

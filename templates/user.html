@@ -9,7 +9,7 @@
     </h1>
 </div>
 <div class="gallery">
-    {% for img in user.photos %}
+    {% for img in user.photos_user %}
         {% with fancybox_group="user_" + user.from_id %}
             {% include 'partials/gallery_item.html' %}
         {% endwith %}
