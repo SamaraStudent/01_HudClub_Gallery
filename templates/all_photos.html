@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block page_type %}all{% endblock %}
 {% block title %}Общая выставка{% endblock %}
 {% block filters %}{% include 'partials/filters.html' %}{% endblock %}
 {% block content %}
@@ -8,9 +9,12 @@
 
 {% for u in all_to_gen %}
 <section class="author-block">
+    <!-- Делаем заголовок кликабельным -->
     <h2 class="author-title">
-        <span class="list-num-inline">{{ u.list_number }}</span>
-        {{ u.name }}
+        <a href="user_{{ u.from_id }}.html" class="author-link" title="Перейти на страницу автора">
+            <span class="list-num-inline">{{ u.list_number }}</span>
+            {{ u.name }}
+        </a>
     </h2>
     <div class="gallery">
         {% for img in u.photos_all %}

@@ -4,7 +4,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const checkboxes = root.querySelectorAll('.filter-checkbox');
     const groups = root.querySelectorAll('.filter-group');
-    const STORAGE_KEY = 'filterState_modern_v1';
+    const pageType = document.body.dataset.pageType || 'all';
+    const STORAGE_KEY = 'filterState_modern_v1_' + pageType;
 
     let saved = {};
     try {

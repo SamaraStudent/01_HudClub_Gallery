@@ -1,11 +1,15 @@
 {% extends "base.html" %}
+{% block page_type %}user{% endblock %} 
 {% block title %}{{ user.name }}{% endblock %}
 {% block filters %}{% include 'partials/filters.html' %}{% endblock %}
 {% block content %}
 <div class="page-header">
     <h1>
-        <span class="list-num-inline">{{ user.list_number }}</span>
-        {{ user.name }}
+        <!-- history.back() вернет туда, откуда пришел пользователь -->
+        <a href="javascript:history.back()" class="author-link" title="Вернуться назад">
+            <span class="list-num-inline">{{ user.list_number }}</span>
+            {{ user.name }}
+        </a>
     </h1>
 </div>
 <div class="gallery">
