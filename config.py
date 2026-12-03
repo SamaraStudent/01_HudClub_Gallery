@@ -9,7 +9,7 @@ BASE_DATA_DIR = Path(r"D:\PRJ_Python\00_TelegaJSON\02_HudClub")
 
 # Пути к конкретным файлам и папкам
 CHATS_ROOT = BASE_DATA_DIR / "02_ExportedChats"
-SPISOK_JSON = BASE_DATA_DIR / "SpisokHudClub.JSON"
+SPISOK_JSON = BASE_DATA_DIR / "SpisokHudClub_2.0.json"
 HASHTAGS_JSON = BASE_DATA_DIR / "ListOfHashtags.json"
 NEW_USER_JSON = BASE_DATA_DIR / "NEW_USER.JSON" 
 

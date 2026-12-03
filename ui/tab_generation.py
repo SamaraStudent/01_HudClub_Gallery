@@ -3,6 +3,7 @@ from pathlib import Path
 from nicegui import ui, run
 from core.generator import run_generation
 from core.hashtag_manager import load_hashtags, save_hashtags
+from core.student_manager import load_students
 
 CATEGORIES = [
     ("Живопись", "Живопись"), 
@@ -20,7 +21,6 @@ def render_tab():
             item['is_active_user'] = item.get('is_active', False)
     save_hashtags(hashtags_data)
 
-    # Создаем переключатель (как и раньше, в начале)
     sync_mode = ui.switch('Синхронизировать хештеги', value=True).classes('text-lg font-bold text-blue-600')
 
     def get_cat_items(cat_name):
@@ -104,13 +104,11 @@ def render_tab():
 
     @ui.refreshable
     def render_row_all():
-        # Уменьшили отступ снизу до mb-1
         ui.label('Набор для Общей выставки').classes('text-lg font-bold text-gray-700 mt-2 mb-1')
         create_row('is_active')
 
     @ui.refreshable
     def render_row_user():
-        # Уменьшили отступ снизу до mb-1
         ui.label('Набор для Страниц авторов').classes('text-lg font-bold text-gray-700 mt-2 mb-1')
         create_row('is_active_user')
 
@@ -139,11 +137,11 @@ def render_tab():
     # 1. Первый набор
     render_row_all()
 
-    # 2. Переключатель по центру (уменьшили отступы my-6 на my-2)
+    # 2. Переключатель по центру
     with ui.row().classes('w-full justify-center my-2'):
         sync_mode.move()
 
-    # 3. Второй набор (добавили небольшой отступ сверху mt-2)
+    # 3. Второй набор
     user_container = ui.column().classes('w-full transition-opacity duration-300 mt-2')
     with user_container:
         render_row_user()
@@ -157,6 +155,17 @@ def render_tab():
             {'all': 'Все работы', 'first': 'Только первую', 'last': 'Только последнюю'}, 
             value='all'
         ).props('inline color="blue"')
+
+    # === ПЛАШКА С КОЛИЧЕСТВОМ УЧЕНИКОВ ===
+    students = load_students()
+    active_students_count = sum(1 for s in students if s.get('is_active', True))
+    total_students_count = len(students)
+    
+    with ui.row().classes('w-full items-center gap-2 mt-2 mb-2 bg-blue-50 p-3 rounded-md border border-blue-200'):
+        ui.icon('info', color='blue').classes('text-xl')
+        ui.label(f'Активных учеников в базе: {active_students_count}').classes('text-lg font-bold text-blue-800')
+        ui.label(f'(Всего в базе: {total_students_count})').classes('text-gray-500 text-sm')
+        ui.label('⚠️ На сайт попадут только те, у кого есть работы по выбранным хештегам.').classes('text-sm text-gray-600 ml-4 italic')
 
     # --- Блок с кнопками действий ---
     with ui.row().classes('mb-4 gap-4 items-center mt-2'):
@@ -197,6 +206,7 @@ def render_tab():
             log_area.push(message)
         
         try:
+            # Передаем выбранный режим работы с фото (image_mode.value)
             success = await run.io_bound(run_generation, tags_all, tags_user, image_mode.value, gui_log)
             if success:
                 log_area.push("\n✅ САЙТ УСПЕШНО СГЕНЕРИРОВАН!")

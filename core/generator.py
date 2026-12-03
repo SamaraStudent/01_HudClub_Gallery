@@ -97,7 +97,7 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
     unknown_users = [{"from_id": fid, "name": potential_names.get(fid, "Unknown"), "list_number": "?"} 
                      for fid in user_photos if fid not in spisok_ids]
     
-    main_users = [u for u in spisok_data if str(u.get('from_id', '')) in user_photos]
+    main_users = [u for u in spisok_data if str(u.get('from_id', '')) in user_photos and u.get('is_active', True)]
     main_users.sort(key=lambda x: int(x['list_number']) if str(x['list_number']).isdigit() else 999)
     all_to_gen = main_users + unknown_users
 
