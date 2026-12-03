@@ -20,6 +20,7 @@ def render_tab():
             item['is_active_user'] = item.get('is_active', False)
     save_hashtags(hashtags_data)
 
+    # Создаем переключатель (как и раньше, в начале)
     sync_mode = ui.switch('Синхронизировать хештеги', value=True).classes('text-lg font-bold text-blue-600')
 
     def get_cat_items(cat_name):
@@ -34,9 +35,9 @@ def render_tab():
         else:
             m_btn.props('icon="indeterminate_check_box"')
 
-    def create_row(field, is_user_set):
+    def create_row(field):
         menu_refs = []
-        with ui.row().classes('w-full items-start justify-start gap-4 mb-4 flex-nowrap'):
+        with ui.row().classes('w-full items-start justify-start gap-4 mb-2 flex-nowrap'):
             for json_cat_name, display_name in CATEGORIES:
                 cat_items = get_cat_items(json_cat_name)
                 
@@ -63,8 +64,10 @@ def render_tab():
                                     save_hashtags(hashtags_data)
                                     update_main_icon(m_btn, c_items, f)
                                     if sync_mode.value:
-                                        if f == 'is_active': render_row_user.refresh()
-                                        else: render_row_all.refresh()
+                                        if f == 'is_active':
+                                            render_row_user.refresh()
+                                        else:
+                                            render_row_all.refresh()
                                 
                                 cb.on_value_change(on_child_change)
 
@@ -81,8 +84,10 @@ def render_tab():
                                     cb.value = target_val
                                 update_main_icon(m_btn, c_items, f)
                                 if sync_mode.value:
-                                    if f == 'is_active': render_row_user.refresh()
-                                    else: render_row_all.refresh()
+                                    if f == 'is_active':
+                                        render_row_user.refresh()
+                                    else:
+                                        render_row_all.refresh()
 
                             main_btn.on('click.stop', on_main_click)
                     
@@ -99,13 +104,15 @@ def render_tab():
 
     @ui.refreshable
     def render_row_all():
-        ui.label('Набор для Общей выставки').classes('text-lg font-bold text-gray-700 mt-2 mb-2')
-        create_row('is_active', is_user_set=False)
+        # Уменьшили отступ снизу до mb-1
+        ui.label('Набор для Общей выставки').classes('text-lg font-bold text-gray-700 mt-2 mb-1')
+        create_row('is_active')
 
     @ui.refreshable
     def render_row_user():
-        ui.label('Набор для Страниц авторов').classes('text-lg font-bold text-gray-700 mt-4 mb-2')
-        create_row('is_active_user', is_user_set=True)
+        # Уменьшили отступ снизу до mb-1
+        ui.label('Набор для Страниц авторов').classes('text-lg font-bold text-gray-700 mt-2 mb-1')
+        create_row('is_active_user')
 
     def refresh_all_rows():
         render_row_all.refresh()
@@ -129,19 +136,22 @@ def render_tab():
 
     # --- Сборка интерфейса ---
     
+    # 1. Первый набор
     render_row_all()
 
-    with ui.row().classes('w-full justify-center my-6'):
+    # 2. Переключатель по центру (уменьшили отступы my-6 на my-2)
+    with ui.row().classes('w-full justify-center my-2'):
         sync_mode.move()
 
-    user_container = ui.column().classes('w-full transition-opacity duration-300')
+    # 3. Второй набор (добавили небольшой отступ сверху mt-2)
+    user_container = ui.column().classes('w-full transition-opacity duration-300 mt-2')
     with user_container:
         render_row_user()
         
     update_user_block_state()
 
-    # === НОВЫЙ БЛОК: Настройка нескольких фото ===
-    with ui.row().classes('w-full items-center gap-4 mt-6 mb-2 bg-gray-50 p-4 rounded-md border border-gray-200'):
+    # === Блок настройки нескольких фото ===
+    with ui.row().classes('w-full items-center gap-4 mt-4 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
         ui.label('Если у автора несколько работ с одним хештегом:').classes('font-bold text-gray-700')
         image_mode = ui.radio(
             {'all': 'Все работы', 'first': 'Только первую', 'last': 'Только последнюю'}, 
@@ -149,7 +159,7 @@ def render_tab():
         ).props('inline color="blue"')
 
     # --- Блок с кнопками действий ---
-    with ui.row().classes('mb-4 gap-4 items-center mt-4'):
+    with ui.row().classes('mb-4 gap-4 items-center mt-2'):
         
         generate_btn = ui.button('Сгенерировать сайт', icon='play_arrow').classes('bg-blue-500 text-white font-bold px-6 py-2 rounded-md hover:bg-blue-600 transition-colors shadow-none')
         
@@ -187,7 +197,6 @@ def render_tab():
             log_area.push(message)
         
         try:
-            # Передаем выбранный режим работы с фото (image_mode.value)
             success = await run.io_bound(run_generation, tags_all, tags_user, image_mode.value, gui_log)
             if success:
                 log_area.push("\n✅ САЙТ УСПЕШНО СГЕНЕРИРОВАН!")

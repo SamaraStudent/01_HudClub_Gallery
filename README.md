@@ -1,21 +1,60 @@
-# HudClub Gallery Generator
+# HudClub Gallery Generator 🎨
 
-A Python tool that parses Telegram chat JSON exports and generates a static HTML gallery with hashtag filtering.
+Мощный инструмент для автоматизации создания статических HTML-галерей на основе экспорта чатов из Telegram. Проект включает в себя удобный визуальный редактор и генератор готовых сайтов.
 
-## Features
-- Parses Telegram chat exports (JSON).
-- Collects photos by hashtags.
-- Generates static HTML pages (Index, All Photos, User Pages).
-- Interactive filtering by tags and "new" assignments.
-- Built-in canvas for drawing/reviewing images directly in the browser.
-- Modular architecture (Jinja2 templates, separated CSS/JS).
+## ✨ Основные возможности
 
-## Requirements
+- Визуальный редактор на базе NiceGUI для управления всеми процессами.
+- Два независимых набора хештегов: отдельно для общей выставки и для страниц авторов.
+- Умная фильтрация дубликатов (показывать все фото, только первое или только последнее).
+- Менеджер шкурок (Тем): сохранение и загрузка дизайна в один клик с функцией отмены (Undo).
+- Удобная база хештегов с возможностью добавления, редактирования и удаления.
+- Интерактивный сайт с фильтрами, поддержкой "Новых" заданий и встроенным холстом для рисования.
+
+## 🛠 Технологии
+
 - Python 3.10+
-- Install dependencies: `pip install -r requirements.txt`
+- NiceGUI (для редактора)
+- Jinja2 (для генерации HTML)
+- Vanilla JS & CSS (для сайта)
 
-## Usage
-1. Configure your data paths in `config.py`.
-2. Run the script:
-   ```bash
-   python run.py
+## 📂 Структура проекта
+
+- gui.py — Главная точка входа в Редактор.
+- config.py — Глобальные настройки и пути.
+- requirements.txt — Зависимости проекта.
+- core/ — Бизнес-логика (парсинг, сборка, рендеринг).
+- ui/ — Модули вкладок интерфейса Редактора.
+- templates/ — HTML-шаблоны для сайта (Jinja2).
+- static/ — CSS и JS файлы для сайта.
+- themes/ — Сохраненные «шкурки» сайта.
+- Gallery_Web/ — Готовый сгенерированный сайт (создается автоматически).
+
+## 🚀 Установка и запуск
+
+1. Клонируйте репозиторий:
+   git clone https://github.com/SamaraStudent/01_HudClub_Gallery.git
+   cd 01_HudClub_Gallery
+
+2. Создайте виртуальное окружение и установите зависимости:
+   python -m venv .venv
+   .venv\Scripts\activate  (для Windows)
+   pip install -r requirements.txt
+
+3. Настройка путей:
+   Откройте файл config.py и укажите актуальные пути к вашему файлу SpisokHudClub.JSON, папке с экспортами чатов и файлу ListOfHashtags.json.
+
+4. Запустите Редактор:
+   python gui.py
+   
+   В браузере автоматически откроется интерфейс по адресу http://localhost:8080.
+
+## 📖 Как пользоваться
+
+1. Во вкладке «Хештеги и генерация» выберите нужные задания.
+2. Настройте параметры (синхронизация, обработка дубликатов).
+3. Нажмите «Сгенерировать сайт», а затем «Открыть сайт».
+4. Для изменения дизайна используйте вкладку «Дизайн и Темы», чтобы сохранить текущую версию и иметь возможность откатиться.
+
+---
+*Проект разработан для Клуба Художка (ХудКлуб).*
