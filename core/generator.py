@@ -6,7 +6,45 @@ from core.utils import safe_id, get_russian_date, esc
 from core.collector import collect_user_data
 from core import renderer
 
-def run_generation(target_hashtags_all, target_hashtags_user, log_func=print):
+def filter_photos_by_mode(photos_list, target_set, mode):
+    """Фильтрует фотографии по правилу: все, только первая, только последняя."""
+    # Сначала оставляем только те, что подходят под целевые теги
+    valid_photos = [p for p in photos_list if p['tag'] in target_set]
+    
+    if mode == 'all':
+        return valid_photos
+        
+    seen = set()
+    result = []
+    
+    if mode == 'first':
+        for p in valid_photos:
+            if p['tag'] not in seen:
+                seen.add(p['tag'])
+                result.append(p)
+    elif mode == 'last':
+        # Идем с конца списка (он отсортирован по времени), берем последние
+        for p in reversed(valid_photos):
+            if p['tag'] not in seen:
+                seen.add(p['tag'])
+                result.append(p)
+        # Возвращаем исходный порядок
+        result.reverse()
+        
+    return result
+
+def make_img_data(item, web_p, u):
+    """Вспомогательная функция для создания словаря с данными картинки"""
+    caption = f"{u['list_number']}. {u['name']} | {item['tag']}"
+    if item["new_idx"] is not None:
+        caption += f" | НОВОЕ {item['new_idx']+1}"
+    return {
+        "web_p": web_p, "tag": item["tag"],
+        "new_idx": item["new_idx"], "new_color": item["new_color"],
+        "caption": caption
+    }
+
+def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', log_func=print):
     spisok_path = Path(SPISOK_JSON)
     chats_root = Path(CHATS_ROOT)
     output_dir = Path(WWW_ROOT)
@@ -18,7 +56,6 @@ def run_generation(target_hashtags_all, target_hashtags_user, log_func=print):
     target_hashtags_all_set = set(target_hashtags_all)
     target_hashtags_user_set = set(target_hashtags_user)
     
-    # Группировка для фильтров на сайте
     grouped_hashtags_all = {}
     grouped_hashtags_user = {}
     if HASHTAGS_JSON.exists():
@@ -76,7 +113,6 @@ def run_generation(target_hashtags_all, target_hashtags_user, log_func=print):
     title_suffix_all = f" {esc(get_russian_date())} {' '.join(esc(t) for t in target_hashtags_all)}"
     title_suffix_user = f" {esc(get_russian_date())} {' '.join(esc(t) for t in target_hashtags_user)}"
 
-    # Рендеринг списка (index)
     index_html = renderer.render_index(main_users, unknown_users, new_count_by_user, new_reviews, title_suffix_all, grouped_hashtags_all)
     with open(output_dir / "index.html", "w", encoding="utf-8") as f:
         f.write(index_html)
@@ -91,29 +127,32 @@ def run_generation(target_hashtags_all, target_hashtags_user, log_func=print):
         u_dir.mkdir(parents=True, exist_ok=True)
         
         u['photos_all'] = [] 
-        u['photos_user'] = [] 
+        u['photos_user'] = []
         
-        for i, item in enumerate(user_photos.get(fid, [])):
-            src_p = item["path"]
-            fname = f"p_{i}{src_p.suffix}"
-            shutil.copy2(src_p, u_dir / fname)
-            
-            web_p = f"{IMG_DIR_NAME}/{safe_fid}/{fname}"
-            caption = f"{u['list_number']}. {u['name']} | {item['tag']}"
-            if item["new_idx"] is not None:
-                caption += f" | НОВОЕ {item['new_idx']+1}"
+        all_user_photos = user_photos.get(fid, [])
+        
+        # 1. Фильтруем фотографии по выбранному режиму
+        photos_all_filtered = filter_photos_by_mode(all_user_photos, target_hashtags_all_set, image_mode)
+        photos_user_filtered = filter_photos_by_mode(all_user_photos, target_hashtags_user_set, image_mode)
+        
+        # 2. Собираем уникальные пути, которые нам реально нужны
+        needed_paths = {p['path'] for p in photos_all_filtered} | {p['path'] for p in photos_user_filtered}
+        
+        # 3. Копируем только нужные файлы и запоминаем их веб-пути
+        path_to_web = {}
+        for i, item in enumerate(all_user_photos):
+            if item['path'] in needed_paths:
+                src_p = item["path"]
+                fname = f"p_{i}{src_p.suffix}"
+                shutil.copy2(src_p, u_dir / fname)
+                path_to_web[src_p] = f"{IMG_DIR_NAME}/{safe_fid}/{fname}"
                 
-            img_data = {
-                "web_p": web_p, "tag": item["tag"],
-                "new_idx": item["new_idx"], "new_color": item["new_color"],
-                "caption": caption
-            }
-
-            # Распихиваем по разным спискам
-            if item.get('in_all'):
-                u['photos_all'].append(img_data)
-            if item.get('in_user'):
-                u['photos_user'].append(img_data)
+        # 4. Формируем итоговые списки для шаблонов
+        for item in photos_all_filtered:
+            u['photos_all'].append(make_img_data(item, path_to_web[item['path']], u))
+            
+        for item in photos_user_filtered:
+            u['photos_user'].append(make_img_data(item, path_to_web[item['path']], u))
 
     # Рендеринг общей выставки
     all_html = renderer.render_all_photos(all_to_gen, target_hashtags_all, new_reviews, title_suffix_all, grouped_hashtags_all)

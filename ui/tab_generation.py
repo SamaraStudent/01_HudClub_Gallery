@@ -1,3 +1,5 @@
+import webbrowser
+from pathlib import Path
 from nicegui import ui, run
 from core.generator import run_generation
 from core.hashtag_manager import load_hashtags, save_hashtags
@@ -13,13 +15,11 @@ CATEGORIES = [
 def render_tab():
     hashtags_data = load_hashtags()
     
-    # Убеждаемся, что у всех хештегов есть поле is_active_user
     for item in hashtags_data:
         if 'is_active_user' not in item:
             item['is_active_user'] = item.get('is_active', False)
     save_hashtags(hashtags_data)
 
-    # Переменная для переключателя создается здесь, но размещается ниже
     sync_mode = ui.switch('Синхронизировать хештеги', value=True).classes('text-lg font-bold text-blue-600')
 
     def get_cat_items(cat_name):
@@ -63,11 +63,8 @@ def render_tab():
                                     save_hashtags(hashtags_data)
                                     update_main_icon(m_btn, c_items, f)
                                     if sync_mode.value:
-                                        # Обновляем ТОЛЬКО противоположный ряд, чтобы текущее меню не закрывалось
-                                        if f == 'is_active':
-                                            render_row_user.refresh()
-                                        else:
-                                            render_row_all.refresh()
+                                        if f == 'is_active': render_row_user.refresh()
+                                        else: render_row_all.refresh()
                                 
                                 cb.on_value_change(on_child_change)
 
@@ -84,11 +81,8 @@ def render_tab():
                                     cb.value = target_val
                                 update_main_icon(m_btn, c_items, f)
                                 if sync_mode.value:
-                                    # Обновляем ТОЛЬКО противоположный ряд
-                                    if f == 'is_active':
-                                        render_row_user.refresh()
-                                    else:
-                                        render_row_all.refresh()
+                                    if f == 'is_active': render_row_user.refresh()
+                                    else: render_row_all.refresh()
 
                             main_btn.on('click.stop', on_main_click)
                     
@@ -119,7 +113,6 @@ def render_tab():
 
     def on_sync_change():
         if sync_mode.value:
-            # Если включили синхронизацию, копируем всё из первого набора во второй
             for item in hashtags_data:
                 item['is_active_user'] = item.get('is_active', False)
             save_hashtags(hashtags_data)
@@ -127,36 +120,50 @@ def render_tab():
 
     def update_user_block_state():
         if sync_mode.value:
-            # Делаем блок полупрозрачным и запрещаем клики
             user_container.classes(add='opacity-40 pointer-events-none')
         else:
-            # Убираем эффекты
             user_container.classes(remove='opacity-40 pointer-events-none')
 
-    # Привязываем оба обработчика к переключателю
     sync_mode.on_value_change(on_sync_change)
     sync_mode.on_value_change(update_user_block_state)
 
     # --- Сборка интерфейса ---
     
-    # 1. Первый набор
     render_row_all()
 
-    # 2. Переключатель по центру
     with ui.row().classes('w-full justify-center my-6'):
-        sync_mode.move() # Перемещаем созданный ранее переключатель сюда
+        sync_mode.move()
 
-    # 3. Второй набор (с контейнером для деактивации)
     user_container = ui.column().classes('w-full transition-opacity duration-300')
     with user_container:
         render_row_user()
         
-    # Устанавливаем начальное состояние контейнера (серый/активный)
     update_user_block_state()
 
-    # Блок генерации
-    with ui.row().classes('mb-4 gap-4 items-center mt-8'):
+    # === НОВЫЙ БЛОК: Настройка нескольких фото ===
+    with ui.row().classes('w-full items-center gap-4 mt-6 mb-2 bg-gray-50 p-4 rounded-md border border-gray-200'):
+        ui.label('Если у автора несколько работ с одним хештегом:').classes('font-bold text-gray-700')
+        image_mode = ui.radio(
+            {'all': 'Все работы', 'first': 'Только первую', 'last': 'Только последнюю'}, 
+            value='all'
+        ).props('inline color="blue"')
+
+    # --- Блок с кнопками действий ---
+    with ui.row().classes('mb-4 gap-4 items-center mt-4'):
+        
         generate_btn = ui.button('Сгенерировать сайт', icon='play_arrow').classes('bg-blue-500 text-white font-bold px-6 py-2 rounded-md hover:bg-blue-600 transition-colors shadow-none')
+        
+        def open_site():
+            path = Path(r"D:\PRJ_Python\01_HudClub_Gallery\Gallery_Web\index.html")
+            if path.exists():
+                webbrowser.open(path.as_uri())
+            else:
+                ui.notify('Сайт еще не сгенерирован!', type='warning')
+
+        ui.button('Открыть сайт', icon='open_in_new').classes('bg-green-500 text-white font-bold px-6 py-2 rounded-md hover:bg-green-600 transition-colors shadow-none').on('click', open_site)
+        
+        ui.button('Опубликовать сайт', icon='cloud_upload').classes('bg-gray-400 text-white font-bold px-6 py-2 rounded-md hover:bg-gray-500 transition-colors shadow-none').on('click', lambda: ui.notify('Функционал публикации в разработке', type='info'))
+        
         spinner = ui.spinner(size='lg', color='blue').classes('hidden')
 
     ui.label('Лог выполнения:').classes('mt-2 font-bold text-gray-500')
@@ -180,7 +187,8 @@ def render_tab():
             log_area.push(message)
         
         try:
-            success = await run.io_bound(run_generation, tags_all, tags_user, gui_log)
+            # Передаем выбранный режим работы с фото (image_mode.value)
+            success = await run.io_bound(run_generation, tags_all, tags_user, image_mode.value, gui_log)
             if success:
                 log_area.push("\n✅ САЙТ УСПЕШНО СГЕНЕРИРОВАН!")
                 ui.notify('Генерация завершена!', type='positive')
