@@ -1,52 +1,15 @@
-import csv
 import json
 from datetime import datetime
 from nicegui import ui
 from core.hashtag_manager import load_hashtags, save_hashtags
+from core.scanner import add_to_ignored, remove_from_pending
+from config import PENDING_HASHTAGS_JSON
 
-CATEGORIES = ["Живопись", "Рисунок", "Композиция", "Декоративная живопись и композиция", "Пленэр"]
+CATEGORIES = ["Живопись", "Рисунок", "Композиция", "Декоративная живопись и композиция", "Пленэр", "Разное"]
 
 def render_tab():
-    # Храним ID хештега, который сейчас редактируем. Если None - добавляем новый.
     editing_id = None
-    
-    def export_to_csv():
-        """Экспорт данных в CSV файл"""
-        try:
-            current_data = load_hashtags()
-            # Сортировка по убыванию ID (новые сверху)
-            sorted_data = sorted(current_data, key=lambda x: x.get('id', 0), reverse=True)
-            
-            # Определяем путь для CSV файла
-            import os
-            csv_path = os.path.join('exports', 'hashtags_export.csv')
-            
-            # Создаем директорию, если её нет
-            os.makedirs('exports', exist_ok=True)
-            
-            # Записываем данные в CSV
-            with open(csv_path, 'w', newline='', encoding='utf-8') as csvfile:
-                fieldnames = ['id', 'hashtag', 'category', 'description', 'first_seen_date', 'telegram', 'boosty']
-                writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-                
-                writer.writeheader()
-                for h in sorted_data:
-                    links = h.get('links', {})
-                    writer.writerow({
-                        'id': h.get('id'),
-                        'hashtag': h.get('hashtag'),
-                        'category': h.get('category'),
-                        'description': h.get('description'),
-                        'first_seen_date': h.get('first_seen_date'),
-                        'telegram': links.get('telegram', ''),
-                        'boosty': links.get('boosty', '')
-                    })
-            
-            ui.notify(f'Экспорт завершен! Файл сохранен в: {csv_path}', type='positive')
-        except Exception as e:
-            ui.notify(f'Ошибка экспорта: {str(e)}', type='negative')
 
-    # Функция для сброса формы в режим "Добавления"
     def reset_form():
         nonlocal editing_id
         editing_id = None
@@ -54,30 +17,23 @@ def render_tab():
         new_tag.value = ''
         new_desc.value = ''
         new_tg.value = ''
-        # new_cat, new_date, new_boosty оставляем как есть для удобства
         btn_save.text = 'Добавить'
         btn_save.classes(replace='w-full bg-green-600 text-white')
 
     @ui.refreshable
-    def table_area():
+    def render_table():
         current_data = load_hashtags()
-        # Сортировка по убыванию ID (новые сверху)
         sorted_data = sorted(current_data, key=lambda x: x.get('id', 0), reverse=True)
         
         rows = []
         for h in sorted_data:
             links = h.get('links', {})
             rows.append({
-                'id': h.get('id'),
-                'tag': h.get('hashtag'),
-                'cat': h.get('category'),
-                'desc': h.get('description', ''),
-                'date': h.get('first_seen_date', ''),
-                'tg': links.get('telegram', ''),
-                'boosty': links.get('boosty', '')
+                'id': h.get('id'), 'tag': h.get('hashtag'), 'cat': h.get('category'),
+                'desc': h.get('description', ''), 'date': h.get('first_seen_date', ''),
+                'tg': links.get('telegram', ''), 'boosty': links.get('boosty', '')
             })
         
-        # Кнопка удаления теперь в самой первой колонке (слева)
         columns = [
             {'name': 'actions', 'label': 'Удалить', 'field': 'id', 'align': 'center'},
             {'name': 'id', 'label': 'ID', 'field': 'id', 'align': 'left', 'sortable': True},
@@ -89,28 +45,22 @@ def render_tab():
         ]
         
         table = ui.table(columns=columns, rows=rows, row_key='id').classes('w-full').props('wrap-cells')
-        
-        # Слот для ссылок
         table.add_slot('body-cell-links', '''
             <q-td :props="props">
                 <div v-if="props.row.tg" class="mb-1"><a :href="props.row.tg" target="_blank" class="text-blue-500 hover:text-blue-400 font-bold">TG</a></div>
                 <div v-if="props.row.boosty"><a :href="props.row.boosty" target="_blank" class="text-orange-500 hover:text-orange-400 font-bold">Boosty</a></div>
             </q-td>
         ''')
-        
-        # Слот для кнопки удаления (добавили @click.stop, чтобы клик по корзине не вызывал редактирование)
         table.add_slot('body-cell-actions', '''
             <q-td :props="props">
                 <q-btn icon="delete" color="red" flat dense @click.stop="$parent.$emit('delete', props.row.id)" />
             </q-td>
         ''')
         
-        # Обработка клика по строке (загружаем данные в левую панель)
         def on_row_click(e):
             nonlocal editing_id
-            row = e.args[1] # Получаем данные строки
+            row = e.args[1]
             editing_id = row['id']
-            
             form_title.text = f'Редактировать (ID: {editing_id})'
             new_tag.value = row['tag']
             new_cat.value = row['cat']
@@ -118,33 +68,90 @@ def render_tab():
             new_date.value = row['date']
             new_tg.value = row['tg']
             new_boosty.value = row['boosty']
-            
             btn_save.text = 'Сохранить изменения'
             btn_save.classes(replace='w-full bg-orange-500 text-white')
             
         table.on('rowClick', on_row_click)
         
-        # Обработка удаления
         def handle_delete(e):
             nonlocal editing_id
             item_id = e.args
             current_data = load_hashtags()
             new_data = [h for h in current_data if h.get('id') != item_id]
             save_hashtags(new_data)
-            table_area.refresh()
-            
-            # Если удалили тот, который сейчас редактируется - сбрасываем форму
+            render_table.refresh()
             if editing_id == item_id:
                 reset_form()
-                
             ui.notify(f'Хештег с ID {item_id} удален', type='info')
         
         table.on('delete', handle_delete)
 
-    # --- Отрисовка интерфейса вкладки ---
+    # === БЛОК НОВЫХ ХЕШТЕГОВ ===
+    @ui.refreshable
+    def render_pending():
+        if not PENDING_HASHTAGS_JSON.exists():
+            return
+            
+        with open(PENDING_HASHTAGS_JSON, "r", encoding="utf-8") as f:
+            pending = json.load(f)
+            
+        if not pending:
+            return
+
+        with ui.card().classes('w-full bg-yellow-50 border border-yellow-300 shadow-sm mb-6'):
+            ui.label(f'⚠️ Найдены новые хештеги ({len(pending)})').classes('text-xl font-bold text-yellow-700 mb-2')
+            ui.label('Эти хештеги встречаются в сообщениях, но отсутствуют в вашей базе.').classes('text-sm text-gray-600 mb-4')
+            
+            for item in pending:
+                with ui.row().classes('w-full items-center justify-between bg-white p-2 rounded mb-1 shadow-sm'):
+                    with ui.column().classes('gap-0'):
+                        ui.label(item['hashtag']).classes('font-bold text-lg')
+                        ui.label(f'Впервые замечен: {item["first_seen_date"]}').classes('text-xs text-gray-500')
+                    
+                    with ui.row().classes('gap-2'):
+                        def make_add_handler(tag, date):
+                            def handler():
+                                with ui.dialog() as dialog, ui.card():
+                                    ui.label(f'Добавление {tag}').classes('text-lg font-bold')
+                                    cat_select = ui.select(CATEGORIES, label='Категория', value=CATEGORIES[0]).classes('w-full mb-4')
+                                    desc_input = ui.input('Описание').classes('w-full mb-4')
+                                    
+                                    def save():
+                                        db = load_hashtags()
+                                        max_id = max([h.get('id', 0) for h in db]) if db else 0
+                                        db.append({
+                                            "id": max_id + 1, "hashtag": tag, "category": cat_select.value,
+                                            "description": desc_input.value or "", "first_seen_date": date,
+                                            "links": {"telegram": "", "boosty": ""}, "is_active": False, "is_active_user": False
+                                        })
+                                        save_hashtags(db)
+                                        remove_from_pending(tag)
+                                        render_pending.refresh()
+                                        render_table.refresh()
+                                        dialog.close()
+                                        ui.notify(f'Хештег {tag} добавлен!', type='positive')
+
+                                    with ui.row().classes('w-full justify-end'):
+                                        ui.button('Отмена', on_click=dialog.close).props('flat')
+                                        ui.button('Добавить', on_click=save).classes('bg-green-600 text-white')
+                                dialog.open()
+                            return handler
+
+                        def make_ignore_handler(tag):
+                            def handler():
+                                add_to_ignored(tag)
+                                remove_from_pending(tag)
+                                render_pending.refresh()
+                                ui.notify(f'Хештег {tag} проигнорирован', type='info')
+                            return handler
+
+                        ui.button('В базу', icon='add', on_click=make_add_handler(item['hashtag'], item['first_seen_date'])).classes('bg-green-600 text-white').props('dense')
+                        ui.button('Игнор', icon='delete', on_click=make_ignore_handler(item['hashtag'])).classes('bg-gray-400 text-white').props('dense')
+
+    # --- Отрисовка ---
+    render_pending()
+
     with ui.row().classes('w-full gap-6 items-start flex-nowrap'):
-        
-        # Левая панель - Форма
         with ui.card().classes('w-80 shrink-0 shadow-sm'):
             form_title = ui.label('Добавить новый хештег').classes('text-xl font-bold mb-4')
             
@@ -162,65 +169,47 @@ def render_tab():
                 if not tag_val:
                     ui.notify('Введите хештег!', type='warning')
                     return
-                if not tag_val.startswith('#'): 
-                    tag_val = '#' + tag_val
+                if not tag_val.startswith('#'): tag_val = '#' + tag_val
                 
                 current_data = load_hashtags()
                 
-                # РЕЖИМ ДОБАВЛЕНИЯ
                 if editing_id is None:
                     if any(h.get('hashtag') == tag_val for h in current_data):
                         ui.notify('Такой хештег уже существует!', type='negative')
                         return
                     
                     max_id = max([h.get('id', 0) for h in current_data]) if current_data else 0
-                    new_item = {
-                        "id": max_id + 1,
-                        "hashtag": tag_val,
-                        "category": str(new_cat.value or "Разное"),
-                        "description": str(new_desc.value or "").strip(),
-                        "first_seen_date": str(new_date.value or "").strip(),
-                        "links": {
-                            "telegram": str(new_tg.value or "").strip(), 
-                            "boosty": str(new_boosty.value or "").strip()
-                        },
-                        "is_active": False
-                    }
-                    current_data.append(new_item)
+                    current_data.append({
+                        "id": max_id + 1, "hashtag": tag_val, "category": str(new_cat.value or "Разное"),
+                        "description": str(new_desc.value or "").strip(), "first_seen_date": str(new_date.value or "").strip(),
+                        "links": {"telegram": str(new_tg.value or "").strip(), "boosty": str(new_boosty.value or "").strip()},
+                        "is_active": False, "is_active_user": False
+                    })
                     ui.notify(f'Хештег {tag_val} добавлен!', type='positive')
-                    
-                # РЕЖИМ РЕДАКТИРОВАНИЯ
                 else:
                     if any(h.get('hashtag') == tag_val and h.get('id') != editing_id for h in current_data):
                         ui.notify('Такой хештег уже есть у другого ID!', type='negative')
                         return
-                        
                     for h in current_data:
                         if h.get('id') == editing_id:
                             h['hashtag'] = tag_val
                             h['category'] = str(new_cat.value or "Разное")
                             h['description'] = str(new_desc.value or "").strip()
                             h['first_seen_date'] = str(new_date.value or "").strip()
-                            h['links'] = {
-                                "telegram": str(new_tg.value or "").strip(), 
-                                "boosty": str(new_boosty.value or "").strip()
-                            }
+                            h['links'] = {"telegram": str(new_tg.value or "").strip(), "boosty": str(new_boosty.value or "").strip()}
                             break
                     ui.notify(f'Хештег {tag_val} обновлен!', type='positive')
                 
                 save_hashtags(current_data)
                 reset_form()
-                table_area.refresh()
+                render_table.refresh()
 
             btn_save = ui.button('Добавить', on_click=save_item).classes('w-full bg-green-600 text-white')
             ui.button('Отмена', on_click=reset_form).props('flat').classes('w-full mt-2 text-gray-500')
             
-        # Правая панель - Таблица
         with ui.card().classes('flex-grow shadow-sm overflow-hidden'):
             with ui.row().classes('w-full justify-between items-center mb-4'):
                 ui.label('Существующие хештеги').classes('text-xl font-bold')
-                with ui.row().classes('gap-2'):
-                    ui.button(icon='refresh', on_click=lambda: table_area.refresh()).props('flat')
-                    ui.button('Экспорт в CSV', on_click=export_to_csv).props('flat')
+                ui.button(icon='refresh', on_click=lambda: (render_table.refresh(), render_pending.refresh())).props('flat')
             
-            table_area()
+            render_table()

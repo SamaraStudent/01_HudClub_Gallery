@@ -4,6 +4,7 @@ from nicegui import ui, run
 from core.generator import run_generation
 from core.hashtag_manager import load_hashtags, save_hashtags
 from core.student_manager import load_students
+from core.scanner import run_scan_and_save # <-- Импортируем сканер
 
 CATEGORIES = [
     ("Живопись", "Живопись"), 
@@ -134,14 +135,11 @@ def render_tab():
 
     # --- Сборка интерфейса ---
     
-    # 1. Первый набор
     render_row_all()
 
-    # 2. Переключатель по центру
     with ui.row().classes('w-full justify-center my-2'):
         sync_mode.move()
 
-    # 3. Второй набор
     user_container = ui.column().classes('w-full transition-opacity duration-300 mt-2')
     with user_container:
         render_row_user()
@@ -199,21 +197,38 @@ def render_tab():
         generate_btn.disable()
         spinner.classes(remove='hidden')
         log_area.clear()
-        log_area.push("Запуск генерации...")
-        
-        def gui_log(message):
-            print(message)
-            log_area.push(message)
         
         try:
-            # Передаем выбранный режим работы с фото (image_mode.value)
+            # === ШАГ 1: СКАНИРОВАНИЕ НОВЫХ ХЕШТЕГОВ ===
+            log_area.push("Поиск новых хештегов в чатах...")
+            
+            def run_scan():
+                return run_scan_and_save()
+                
+            new_tags_count = await run.io_bound(run_scan)
+            
+            if (new_tags_count or 0) > 0:
+                ui.notify(f'Найдено {new_tags_count} новых хештегов! Загляните в "Базу хештегов".', type='warning', classes='text-lg')
+                log_area.push(f"⚠️ Внимание: найдено {new_tags_count} новых хештегов (см. вкладку База хештегов).")
+            else:
+                log_area.push("Новых хештегов не найдено.")
+
+            # === ШАГ 2: ГЕНЕРАЦИЯ САЙТА ===
+            log_area.push("Запуск генерации...")
+            
+            def gui_log(message):
+                print(message)
+                log_area.push(message)
+            
             success = await run.io_bound(run_generation, tags_all, tags_user, image_mode.value, gui_log)
+            
             if success:
                 log_area.push("\n✅ САЙТ УСПЕШНО СГЕНЕРИРОВАН!")
                 ui.notify('Генерация завершена!', type='positive')
             else:
                 log_area.push("\n❌ ОШИБКА ПРИ ГЕНЕРАЦИИ (см. лог)")
                 ui.notify('Произошла ошибка, проверьте лог', type='negative')
+                
         except Exception as e:
             log_area.push(f"\n❌ КРИТИЧЕСКАЯ ОШИБКА: {str(e)}")
             ui.notify('Критическая ошибка!', type='negative')

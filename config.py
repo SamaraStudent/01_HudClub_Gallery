@@ -11,7 +11,11 @@ BASE_DATA_DIR = Path(r"D:\PRJ_Python\00_TelegaJSON\02_HudClub")
 CHATS_ROOT = BASE_DATA_DIR / "02_ExportedChats"
 SPISOK_JSON = BASE_DATA_DIR / "SpisokHudClub_2.0.json"
 HASHTAGS_JSON = BASE_DATA_DIR / "ListOfHashtags.json"
-NEW_USER_JSON = BASE_DATA_DIR / "NEW_USER.JSON" 
+NEW_USER_JSON = BASE_DATA_DIR / "NEW_USER.JSON"
+# База ненужных хештегов
+IGNORED_HASHTAGS_JSON = BASE_DATA_DIR / "ignored_hashtags.json"
+# Список новых хештегов
+PENDING_HASHTAGS_JSON = BASE_DATA_DIR / "pending_hashtags.json" 
 
 # Папка для генерации сайта (остается внутри проекта)
 WWW_ROOT = SCRIPT_DIR / "Gallery_Web"
