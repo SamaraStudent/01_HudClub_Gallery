@@ -96,6 +96,28 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
 
     unknown_users = [{"from_id": fid, "name": potential_names.get(fid, "Unknown"), "list_number": "?"} 
                      for fid in user_photos if fid not in spisok_ids]
+        # === НОВОЕ: СОХРАНЯЕМ НЕИЗВЕСТНЫХ УЧЕНИКОВ В PENDING ===
+    from config import PENDING_STUDENTS_JSON
+    if unknown_users:
+        # Загружаем уже отложенных, чтобы не дублировать
+        pending = []
+        if PENDING_STUDENTS_JSON.exists():
+            with open(PENDING_STUDENTS_JSON, "r", encoding="utf-8") as f:
+                pending = json.load(f)
+        
+        pending_ids = {p['from_id'] for p in pending}
+        
+        # Добавляем только тех, кого еще нет в списке ожидания
+        new_found = False
+        for u in unknown_users:
+            if u['from_id'] not in pending_ids:
+                pending.append(u)
+                new_found = True
+                
+        if new_found:
+            with open(PENDING_STUDENTS_JSON, "w", encoding="utf-8") as f:
+                json.dump(pending, f, ensure_ascii=False, indent=2)
+    # =======================================================
     
     main_users = [u for u in spisok_data if str(u.get('from_id', '')) in user_photos and u.get('is_active', True)]
     main_users.sort(key=lambda x: int(x['list_number']) if str(x['list_number']).isdigit() else 999)

@@ -1,6 +1,8 @@
 import json
+from pathlib import Path
 from nicegui import ui
 from core.student_manager import load_students, save_students, merge_new_students
+from config import PENDING_STUDENTS_JSON
 
 AI_PROMPT = """Ты — мой ассистент по ведению базы учеников. 
 Твоя задача — сопоставить людей со скриншотов с моим текущим списком в формате JSON и выдать итоговый список.
@@ -17,13 +19,97 @@ AI_PROMPT = """Ты — мой ассистент по ведению базы �
 
 Вот мой текущий JSON:
 {current_json}
-
-А вот скриншоты (прикрепляю их к сообщению).
 """
 
 def render_tab():
     students_data = load_students()
 
+    # === БЛОК НОВЫХ УЧЕНИКОВ ===
+    @ui.refreshable
+    def render_pending_students():
+        if not PENDING_STUDENTS_JSON.exists():
+            return
+            
+        with open(PENDING_STUDENTS_JSON, "r", encoding="utf-8") as f:
+            pending = json.load(f)
+            
+        if not pending:
+            return
+
+        with ui.card().classes('w-full bg-yellow-50 border border-yellow-300 shadow-sm mb-6'):
+            ui.label(f'⚠️ Найдены новые ученики ({len(pending)})').classes('text-xl font-bold text-yellow-700 mb-2')
+            ui.label('Эти пользователи прислали работы, но отсутствуют в вашей базе.').classes('text-sm text-gray-600 mb-4')
+            
+            for item in pending:
+                with ui.row().classes('w-full items-center justify-between bg-white p-2 rounded mb-1 shadow-sm'):
+                    with ui.column().classes('gap-0'):
+                        ui.label(item.get('name', 'Unknown')).classes('font-bold text-lg')
+                        ui.label(f'ID: {item.get("from_id", "")}').classes('text-xs text-gray-500')
+                    
+                    with ui.row().classes('gap-2'):
+                        def make_add_handler(student_item):
+                            def handler():
+                                with ui.dialog() as dialog, ui.card():
+                                    ui.label(f'Добавление {student_item.get("name", "")}').classes('text-lg font-bold')
+                                    
+                                    name_input = ui.input('Имя', value=student_item.get('name', '')).classes('w-full mb-2')
+                                    id_input = ui.input('Telegram ID', value=student_item.get('from_id', '')).classes('w-full mb-2')
+                                    class_input = ui.input('Класс', value="Основной").classes('w-full mb-4')
+                                    
+                                    def save():
+                                        nonlocal students_data
+                                        name = str(name_input.value or "").strip()
+                                        f_id = str(id_input.value or "").strip()
+                                        
+                                        if not name or not f_id:
+                                            ui.notify('Заполните имя и ID!', type='warning')
+                                            return
+                                            
+                                        # Проверка, нет ли уже такого ID в базе
+                                        if any(s.get('from_id') == f_id for s in students_data):
+                                            ui.notify('Ученик с таким Telegram ID уже есть в базе!', type='negative')
+                                            return
+                                            
+                                        max_num = max([int(s.get('list_number', 0)) for s in students_data if str(s.get('list_number')).isdigit()] + [0])
+                                        
+                                        students_data.append({
+                                            "name": name,
+                                            "from_id": f_id,
+                                            "list_number": str(max_num + 1).zfill(2),
+                                            "is_active": True,
+                                            "class_name": str(class_input.value or "").strip() or "Основной"
+                                        })
+                                        save_students(students_data)
+                                        
+                                        # Удаляем из pending
+                                        current_pending = json.loads(PENDING_STUDENTS_JSON.read_text(encoding="utf-8"))
+                                        new_pending = [x for x in current_pending if x.get('from_id') != student_item.get('from_id')]
+                                        PENDING_STUDENTS_JSON.write_text(json.dumps(new_pending, ensure_ascii=False, indent=2), encoding="utf-8")
+                                            
+                                        render_pending_students.refresh()
+                                        render_table.refresh()
+                                        dialog.close()
+                                        ui.notify(f'Ученик {name} добавлен!', type='positive')
+
+                                    with ui.row().classes('w-full justify-end'):
+                                        ui.button('Отмена', on_click=dialog.close).props('flat')
+                                        ui.button('Добавить', on_click=save).classes('bg-green-600 text-white')
+                                dialog.open()
+                            return handler
+
+                        def make_ignore_handler(f_id):
+                            def handler():
+                                current_pending = json.loads(PENDING_STUDENTS_JSON.read_text(encoding="utf-8"))
+                                new_pending = [x for x in current_pending if x.get('from_id') != f_id]
+                                PENDING_STUDENTS_JSON.write_text(json.dumps(new_pending, ensure_ascii=False, indent=2), encoding="utf-8")
+                                render_pending_students.refresh()
+                                ui.notify('Пользователь проигнорирован', type='info')
+                            return handler
+
+                        ui.button('В базу', icon='add', on_click=make_add_handler(item)).classes('bg-green-600 text-white').props('dense')
+                        ui.button('Игнор', icon='delete', on_click=make_ignore_handler(item.get('from_id', ''))).classes('bg-gray-400 text-white').props('dense')
+
+    # === ОСНОВНАЯ ТАБЛИЦА ===
     @ui.refreshable
     def render_table():
         filtered_data = students_data if show_all.value else [s for s in students_data if s.get('is_active', True)]
@@ -69,10 +155,17 @@ def render_tab():
 
         table.on('edit', handle_edit)
 
+    # --- Сборка интерфейса ---
+    
+    # 1. Плашка новых учеников
+    render_pending_students()
+
+    # 2. Заголовок и переключатель
     with ui.row().classes('w-full justify-between items-center mb-4'):
         ui.label('Список учеников').classes('text-2xl font-bold')
         show_all = ui.switch('Показать скрытых (ушедших)', value=False, on_change=lambda: render_table.refresh()).classes('text-gray-600')
 
+    # 3. Таблица и инструменты
     with ui.row().classes('w-full gap-6 items-start flex-nowrap'):
         
         with ui.card().classes('flex-grow shadow-sm'):
@@ -90,7 +183,6 @@ def render_tab():
                     ui.label('1. Нажмите кнопку, чтобы скопировать Промпт + ваш текущий JSON.').classes('text-sm text-gray-600 mb-2')
                     
                     def copy_super_prompt():
-                        # Передаем ИИ только активных, чтобы не путать
                         active_json = [{"name": s["name"], "from_id": s.get("from_id", "")} for s in students_data if s.get('is_active')]
                         json_str = json.dumps(active_json, ensure_ascii=False, indent=2)
                         full_prompt = AI_PROMPT.replace("{current_json}", json_str)
@@ -102,7 +194,7 @@ def render_tab():
                     ui.label('2. Отправьте промпт в ИИ и прикрепите скриншоты.').classes('text-sm text-gray-600 mb-2')
                     ui.label('3. Вставьте полученный JSON сюда:').classes('text-sm text-gray-600 mb-2')
                     
-                    names_input = ui.textarea(placeholder='[\n  {"name": "ieva", "from_id": "user1400016793"},\n  ...\n]').classes('w-full h-32 font-mono text-xs mb-2')
+                    names_input = ui.textarea(placeholder='[\n  {"name": "ieva", "from_id": "user1400016793"}\n]').classes('w-full h-32 font-mono text-xs mb-2')
                     
                     def do_import():
                         nonlocal students_data
@@ -112,7 +204,6 @@ def render_tab():
                             return
                         
                         try:
-                            # Очищаем от возможных markdown-тегов от ИИ (```json ... ```)
                             clean_text = raw_text.strip()
                             if clean_text.startswith("```"):
                                 lines = clean_text.split('\n')

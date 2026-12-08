@@ -16,6 +16,7 @@ NEW_USER_JSON = BASE_DATA_DIR / "NEW_USER.JSON"
 IGNORED_HASHTAGS_JSON = BASE_DATA_DIR / "ignored_hashtags.json"
 # Список новых хештегов
 PENDING_HASHTAGS_JSON = BASE_DATA_DIR / "pending_hashtags.json" 
+PENDING_STUDENTS_JSON = BASE_DATA_DIR / "pending_students.json"
 
 # Папка для генерации сайта (остается внутри проекта)
 WWW_ROOT = SCRIPT_DIR / "Gallery_Web"
