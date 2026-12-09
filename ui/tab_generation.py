@@ -4,25 +4,76 @@ from nicegui import ui, run
 from core.generator import run_generation
 from core.hashtag_manager import load_hashtags, save_hashtags
 from core.student_manager import load_students
-from core.scanner import run_scan_and_save # <-- Импортируем сканер
+from core.scanner import run_scan_and_save
 
 CATEGORIES = [
-    ("Живопись", "Живопись"), 
-    ("Рисунок", "Рисунок"), 
-    ("Композиция", "Композиция"), 
-    ("Декоративная живопись и композиция", "Декоративка"), 
-    ("Пленэр", "Пленэр")
+    ("Живопись", "Живопись"), ("Рисунок", "Рисунок"), ("Композиция", "Композиция"), 
+    ("Декоративная живопись и композиция", "Декоративка"), ("Пленэр", "Пленэр")
 ]
 
 def render_tab():
     hashtags_data = load_hashtags()
     
-    for item in hashtags_data:
+    # Миграция: если нет поля order, ставим по порядку ID
+    for i, item in enumerate(hashtags_data):
+        if 'order' not in item:
+            item['order'] = i
+        if 'order_user' not in item:
+            item['order_user'] = i
         if 'is_active_user' not in item:
             item['is_active_user'] = item.get('is_active', False)
     save_hashtags(hashtags_data)
 
     sync_mode = ui.switch('Синхронизировать хештеги', value=True).classes('text-lg font-bold text-blue-600')
+
+    def open_order_dialog(field_prefix, title):
+        # Берем только ВЫБРАННЫЕ хештеги
+        active_field = 'is_active' if field_prefix == 'order' else 'is_active_user'
+        active_tags = [t for t in hashtags_data if t.get(active_field)]
+        
+        # Сортируем их по текущему порядку
+        active_tags.sort(key=lambda x: x.get(field_prefix, 999))
+        
+        with ui.dialog() as dialog, ui.card().classes('w-[500px]'):
+            ui.label(title).classes('text-xl font-bold mb-4')
+            ui.label('Используйте стрелки для изменения порядка. На сайт работы будут выводиться в этом порядке.').classes('text-sm text-gray-500 mb-4')
+            
+            # Функция для обновления порядковых номеров после смены мест
+            def update_orders():
+                for new_idx, t in enumerate(active_tags):
+                    t[field_prefix] = new_idx
+                    if sync_mode.value:
+                        other_field = 'order_user' if field_prefix == 'order' else 'order'
+                        t[other_field] = new_idx
+                save_hashtags(hashtags_data)
+
+            @ui.refreshable
+            def render_order_list():
+                with ui.column().classes('w-full max-h-[60vh] overflow-y-auto'):
+                    for i, tag in enumerate(active_tags):
+                        with ui.row().classes('w-full items-center justify-between bg-gray-50 p-2 rounded border border-gray-200'):
+                            ui.label(tag['hashtag']).classes('font-mono')
+                            with ui.row().classes('gap-1'):
+                                def move_up(idx=i):
+                                    if idx > 0:
+                                        # Меняем элементы местами в списке
+                                        active_tags[idx], active_tags[idx-1] = active_tags[idx-1], active_tags[idx]
+                                        update_orders()
+                                        render_order_list.refresh()
+                                        
+                                def move_down(idx=i):
+                                    if idx < len(active_tags) - 1:
+                                        # Меняем элементы местами в списке
+                                        active_tags[idx], active_tags[idx+1] = active_tags[idx+1], active_tags[idx]
+                                        update_orders()
+                                        render_order_list.refresh()
+
+                                ui.button(icon='arrow_upward', on_click=move_up).props('flat dense').set_enabled(i > 0)
+                                ui.button(icon='arrow_downward', on_click=move_down).props('flat dense').set_enabled(i < len(active_tags) - 1)
+
+            render_order_list()
+            ui.button('Готово', on_click=dialog.close).classes('w-full mt-4 bg-blue-500 text-white')
+        dialog.open()
 
     def get_cat_items(cat_name):
         return [item for item in hashtags_data if item.get('category') == cat_name]
@@ -117,12 +168,21 @@ def render_tab():
         render_row_all.refresh()
         render_row_user.refresh()
 
+    @ui.refreshable
+    def render_order_buttons():
+        if sync_mode.value:
+            ui.button('⚙️ Настроить порядок', on_click=lambda: open_order_dialog('order', 'Порядок (Синхронно)')).props('flat dense color=blue')
+        else:
+            ui.button('⚙️ Порядок (Общая)', on_click=lambda: open_order_dialog('order', 'Порядок для общей выставки')).props('flat dense color=blue')
+            ui.button('⚙️ Порядок (Авторы)', on_click=lambda: open_order_dialog('order_user', 'Порядок для страниц авторов')).props('flat dense color=blue')
+
     def on_sync_change():
         if sync_mode.value:
             for item in hashtags_data:
                 item['is_active_user'] = item.get('is_active', False)
             save_hashtags(hashtags_data)
             refresh_all_rows()
+        render_order_buttons.refresh()
 
     def update_user_block_state():
         if sync_mode.value:
@@ -137,8 +197,9 @@ def render_tab():
     
     render_row_all()
 
-    with ui.row().classes('w-full justify-center my-2'):
+    with ui.row().classes('w-full justify-center my-2 items-center gap-4'):
         sync_mode.move()
+        render_order_buttons()
 
     user_container = ui.column().classes('w-full transition-opacity duration-300 mt-2')
     with user_container:
@@ -199,21 +260,16 @@ def render_tab():
         log_area.clear()
         
         try:
-            # === ШАГ 1: СКАНИРОВАНИЕ НОВЫХ ХЕШТЕГОВ ===
             log_area.push("Поиск новых хештегов в чатах...")
-            
-            def run_scan():
-                return run_scan_and_save()
-                
+            def run_scan(): return run_scan_and_save()
             new_tags_count = await run.io_bound(run_scan)
             
             if (new_tags_count or 0) > 0:
                 ui.notify(f'Найдено {new_tags_count} новых хештегов! Загляните в "Базу хештегов".', type='warning', classes='text-lg')
-                log_area.push(f"⚠️ Внимание: найдено {new_tags_count} новых хештегов (см. вкладку База хештегов).")
+                log_area.push(f"⚠️ Внимание: найдено {new_tags_count} новых хештегов.")
             else:
                 log_area.push("Новых хештегов не найдено.")
 
-            # === ШАГ 2: ГЕНЕРАЦИЯ САЙТА ===
             log_area.push("Запуск генерации...")
             
             def gui_log(message):

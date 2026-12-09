@@ -86,7 +86,6 @@ def render_tab():
         
         table.on('delete', handle_delete)
 
-    # === БЛОК НОВЫХ ХЕШТЕГОВ ===
     @ui.refreshable
     def render_pending():
         if not PENDING_HASHTAGS_JSON.exists():
@@ -119,10 +118,15 @@ def render_tab():
                                     def save():
                                         db = load_hashtags()
                                         max_id = max([h.get('id', 0) for h in db]) if db else 0
+                                        max_order = max([h.get('order', 0) for h in db] + [0])
+                                        max_order_user = max([h.get('order_user', 0) for h in db] + [0])
+                                        
                                         db.append({
                                             "id": max_id + 1, "hashtag": tag, "category": cat_select.value,
                                             "description": desc_input.value or "", "first_seen_date": date,
-                                            "links": {"telegram": "", "boosty": ""}, "is_active": False, "is_active_user": False
+                                            "links": {"telegram": "", "boosty": ""}, 
+                                            "is_active": False, "is_active_user": False,
+                                            "order": max_order + 1, "order_user": max_order_user + 1
                                         })
                                         save_hashtags(db)
                                         remove_from_pending(tag)
@@ -148,7 +152,6 @@ def render_tab():
                         ui.button('В базу', icon='add', on_click=make_add_handler(item['hashtag'], item['first_seen_date'])).classes('bg-green-600 text-white').props('dense')
                         ui.button('Игнор', icon='delete', on_click=make_ignore_handler(item['hashtag'])).classes('bg-gray-400 text-white').props('dense')
 
-    # --- Отрисовка ---
     render_pending()
 
     with ui.row().classes('w-full gap-6 items-start flex-nowrap'):
@@ -179,11 +182,15 @@ def render_tab():
                         return
                     
                     max_id = max([h.get('id', 0) for h in current_data]) if current_data else 0
+                    max_order = max([h.get('order', 0) for h in current_data] + [0])
+                    max_order_user = max([h.get('order_user', 0) for h in current_data] + [0])
+                    
                     current_data.append({
                         "id": max_id + 1, "hashtag": tag_val, "category": str(new_cat.value or "Разное"),
                         "description": str(new_desc.value or "").strip(), "first_seen_date": str(new_date.value or "").strip(),
                         "links": {"telegram": str(new_tg.value or "").strip(), "boosty": str(new_boosty.value or "").strip()},
-                        "is_active": False, "is_active_user": False
+                        "is_active": False, "is_active_user": False,
+                        "order": max_order + 1, "order_user": max_order_user + 1
                     })
                     ui.notify(f'Хештег {tag_val} добавлен!', type='positive')
                 else:
