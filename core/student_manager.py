@@ -1,8 +1,9 @@
 import json
-from config import SPISOK_JSON
+from datetime import datetime
+from config import SPISOK_JSON, PENDING_STUDENTS_JSON
 
 def load_students():
-    if SPISOK_JSON.exists():
+    if SPISOK_JSON.exists() and SPISOK_JSON.stat().st_size > 0:
         try:
             with open(SPISOK_JSON, "r", encoding="utf-8") as f:
                 return json.load(f)
@@ -15,64 +16,60 @@ def save_students(data):
     with open(SPISOK_JSON, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
-def merge_new_students(new_students_list):
+def sync_with_telegram(tg_students_list):
     """
-    Принимает список словарей [{"name": "...", "from_id": "..."}] из ИИ.
-    Сопоставляет в первую очередь по from_id, затем по имени.
+    Логика синхронизации:
+    1. Если ученик есть в базе и в Telegram -> is_active = True
+    2. Если ученик есть в базе, но нет в Telegram -> is_active = False
     """
     current_data = load_students()
     
-    # Создаем карты для быстрого поиска
-    current_map_id = {s['from_id']: s for s in current_data if s.get('from_id')}
-    current_map_name = {s['name'].strip().lower(): s for s in current_data if s.get('name')}
+    # Собираем все ID и ники из свежего списка Telegram
+    tg_ids = {s['from_id'] for s in tg_students_list if s.get('from_id')}
+    tg_usernames = {s.get('username', '').lower() for s in tg_students_list if s.get('username')}
     
-    found_ids = set()
-    
-    # Вычисляем максимальный номер
-    max_num = 0
-    for s in current_data:
-        try:
-            num = int(s.get('list_number', 0))
-            if num > max_num: max_num = num
-        except ValueError:
-            pass
-
-    for new_s in new_students_list:
-        name = str(new_s.get("name", "")).strip()
-        f_id = str(new_s.get("from_id", "")).strip()
-        if not name: continue
+    for student in current_data:
+        s_id = student.get('from_id', '').strip()
+        s_username = student.get('username', '').strip().lower()
         
-        matched_student = None
-        # 1. Ищем по Telegram ID (самый надежный способ)
-        if f_id and f_id in current_map_id:
-            matched_student = current_map_id[f_id]
-        # 2. Если ID нет, ищем по имени
-        elif name.lower() in current_map_name:
-            matched_student = current_map_name[name.lower()]
+        # Проверяем: совпал ли ID ИЛИ совпал ник
+        is_found_in_telegram = False
+        
+        if s_id and s_id in tg_ids:
+            is_found_in_telegram = True
+        elif s_username and s_username in tg_usernames:
+            is_found_in_telegram = True
             
-        if matched_student:
-            matched_student['is_active'] = True
-            found_ids.add(id(matched_student))
-            # Если у старого ученика не было ID, а ИИ его нашел - сохраняем
-            if not matched_student.get('from_id') and f_id:
-                matched_student['from_id'] = f_id
+        if is_found_in_telegram:
+            student['is_active'] = True
+            # Бонус: если ученик найден, но у нас не хватало его ID или ника — обновляем их!
+            for tg_s in tg_students_list:
+                if (s_id and tg_s['from_id'] == s_id) or (s_username and tg_s.get('username', '').lower() == s_username):
+                    if not student.get('from_id') and tg_s.get('from_id'):
+                        student['from_id'] = tg_s['from_id']
+                    if not student.get('username') and tg_s.get('username'):
+                        student['username'] = tg_s['username']
+                    break
         else:
-            # Это новый ученик
-            max_num += 1
-            new_item = {
-                "name": name,
-                "from_id": f_id,
-                "list_number": str(max_num).zfill(2),
-                "is_active": True,
-                "class_name": "Основной"
-            }
-            current_data.append(new_item)
-            found_ids.add(id(new_item))
-            
-    # Всех, кого не нашли в новом списке, выключаем
-    for s in current_data:
-        if id(s) not in found_ids:
-            s['is_active'] = False
-            
+            # Если его нет в Telegram — выключаем
+            student['is_active'] = False
+
     save_students(current_data)
     return current_data
+
+def add_unknown_students_to_pending(unknown_users):
+    """Добавляет новых (незнакомых) учеников в желтую плашку."""
+    if not unknown_users:
+        return
+        
+    pending = []
+    if PENDING_STUDENTS_JSON.exists() and PENDING_STUDENTS_JSON.stat().st_size > 0:
+        with open(PENDING_STUDENTS_JSON, "r", encoding="utf-8") as f:
+            pending = json.load(f)
+            
+    pending_map = {p['from_id']: p for p in pending}
+    for u in unknown_users:
+        pending_map[u['from_id']] = u
+        
+    with open(PENDING_STUDENTS_JSON, "w", encoding="utf-8") as f:
+        json.dump(list(pending_map.values()), f, ensure_ascii=False, indent=2)

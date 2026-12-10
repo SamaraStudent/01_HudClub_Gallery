@@ -18,3 +18,11 @@ Gallery_Web/
 # Системные файлы
 .DS_Store
 Thumbs.db
+
+# Секретный конфиг с путями
+secretConfig.py
+
+# Секретные файлы Telegram 
+.env
+*.session
+*.session-journal

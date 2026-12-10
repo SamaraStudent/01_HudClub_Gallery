@@ -1,8 +1,9 @@
 import shutil
 import json
+from datetime import datetime
 from pathlib import Path
 from config import IMG_DIR_NAME, SPISOK_JSON, CHATS_ROOT, WWW_ROOT, HASHTAGS_JSON, PENDING_STUDENTS_JSON
-from core.utils import safe_id, get_russian_date, esc
+from core.utils import safe_id, get_russian_date, esc, load_json_file
 from core.collector import collect_user_data
 from core import renderer
 
@@ -28,12 +29,15 @@ def filter_photos_by_mode(photos_list, target_set, mode):
     return result
 
 def make_img_data(item, web_p, u):
+    """Создает словарь с данными картинки для шаблона."""
     caption = f"{u['list_number']}. {u['name']} | {item['tag']}"
-    if item["new_idx"] is not None:
+    if item.get("new_idx") is not None:
         caption += f" | НОВОЕ {item['new_idx']+1}"
     return {
-        "web_p": web_p, "tag": item["tag"],
-        "new_idx": item["new_idx"], "new_color": item["new_color"],
+        "web_p": web_p, 
+        "tag": item["tag"],
+        "new_idx": item.get("new_idx"), 
+        "new_color": item.get("new_color"),
         "caption": caption
     }
 
@@ -49,43 +53,31 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
     target_hashtags_all_set = set(target_hashtags_all)
     target_hashtags_user_set = set(target_hashtags_user)
     
-    # Загружаем базу хештегов для сортировки и фильтров
     grouped_hashtags_all = {}
     grouped_hashtags_user = {}
     order_map_all = {}
     order_map_user = {}
     
-    if HASHTAGS_JSON.exists():
-        with open(HASHTAGS_JSON, "r", encoding="utf-8") as f:
-            all_hashtags = json.load(f)
-            
-        for item in all_hashtags:
-            tag = item.get('hashtag')
-            cat = item.get('category', 'Разное')
-            if tag in target_hashtags_all_set:
-                grouped_hashtags_all.setdefault(cat, []).append(tag)
-                order_map_all[tag] = item.get('order', 999)
-            if tag in target_hashtags_user_set:
-                grouped_hashtags_user.setdefault(cat, []).append(tag)
-                order_map_user[tag] = item.get('order_user', 999)
+    # Безопасное чтение хештегов
+    all_hashtags = load_json_file(HASHTAGS_JSON)
+    for item in all_hashtags:
+        tag = item.get('hashtag')
+        cat = item.get('category', 'Разное')
+        if tag in target_hashtags_all_set:
+            grouped_hashtags_all.setdefault(cat, []).append(tag)
+            order_map_all[tag] = item.get('order', 999)
+        if tag in target_hashtags_user_set:
+            grouped_hashtags_user.setdefault(cat, []).append(tag)
+            order_map_user[tag] = item.get('order_user', 999)
 
-        # === НОВОЕ: СОРТИРОВКА ТЕГОВ И КАТЕГОРИЙ ДЛЯ ФИЛЬТРОВ ===
-        # 1. Сортируем теги внутри каждой категории по порядку (order)
-        for cat in grouped_hashtags_all:
-            grouped_hashtags_all[cat].sort(key=lambda t: order_map_all.get(t, 999))
-        # 2. Сортируем сами категории по минимальному order тега внутри них
-        grouped_hashtags_all = dict(sorted(
-            grouped_hashtags_all.items(), 
-            key=lambda x: min(order_map_all.get(t, 999) for t in x[1]) if x[1] else 999
-        ))
+    # Сортировка
+    for cat in grouped_hashtags_all:
+        grouped_hashtags_all[cat].sort(key=lambda t: order_map_all.get(t, 999))
+    grouped_hashtags_all = dict(sorted(grouped_hashtags_all.items(), key=lambda x: min(order_map_all.get(t, 999) for t in x[1]) if x[1] else 999))
 
-        for cat in grouped_hashtags_user:
-            grouped_hashtags_user[cat].sort(key=lambda t: order_map_user.get(t, 999))
-        grouped_hashtags_user = dict(sorted(
-            grouped_hashtags_user.items(), 
-            key=lambda x: min(order_map_user.get(t, 999) for t in x[1]) if x[1] else 999
-        ))
-        # =======================================================
+    for cat in grouped_hashtags_user:
+        grouped_hashtags_user[cat].sort(key=lambda t: order_map_user.get(t, 999))
+    grouped_hashtags_user = dict(sorted(grouped_hashtags_user.items(), key=lambda x: min(order_map_user.get(t, 999) for t in x[1]) if x[1] else 999))
 
     new_reviews = []
     new_review_map = {}
@@ -100,8 +92,8 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
     if static_src.exists():
         shutil.copytree(static_src, output_dir / "static")
 
-    with open(spisok_path, "r", encoding="utf-8") as f:
-        spisok_data = json.load(f)
+    # Безопасное чтение базы студентов
+    spisok_data = load_json_file(spisok_path)
     spisok_ids = {str(u.get('from_id', '')) for u in spisok_data}
 
     json_files = sorted(chats_root.rglob("*.json"))
@@ -112,25 +104,30 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
     log_func(f"Анализ {len(json_files)} файлов...")
     user_photos, potential_names = collect_user_data(json_files, target_hashtags_all_set, target_hashtags_user_set, new_review_map, new_reviews)
 
-    unknown_users = [{"from_id": fid, "name": potential_names.get(fid, "Unknown"), "list_number": "?"} 
-                     for fid in user_photos if fid not in spisok_ids]
+    # === ЛОГИКА ЖЕЛТЫХ ПЛАШЕК ===
+    unknown_users = []
+    for fid in user_photos:
+        if fid not in spisok_ids:
+            max_time = max((p['time'] for p in user_photos[fid]), default=0)
+            last_date_str = datetime.fromtimestamp(max_time).strftime("%d.%m.%Y") if max_time > 0 else "Неизвестно"
+            
+            unknown_users.append({
+                "from_id": fid, 
+                "name": potential_names.get(fid, "Unknown"), 
+                "list_number": "?", 
+                "last_seen_date": last_date_str
+            })
     
-    # Сохраняем неизвестных учеников в PENDING
     if unknown_users:
-        pending = []
-        if PENDING_STUDENTS_JSON.exists():
-            with open(PENDING_STUDENTS_JSON, "r", encoding="utf-8") as f:
-                pending = json.load(f)
-        pending_ids = {p['from_id'] for p in pending}
-        new_found = False
+        pending = load_json_file(PENDING_STUDENTS_JSON)
+        pending_map = {p['from_id']: p for p in pending}
         for u in unknown_users:
-            if u['from_id'] not in pending_ids:
-                pending.append(u)
-                new_found = True
-        if new_found:
-            with open(PENDING_STUDENTS_JSON, "w", encoding="utf-8") as f:
-                json.dump(pending, f, ensure_ascii=False, indent=2)
+            pending_map[u['from_id']] = u
+            
+        with open(PENDING_STUDENTS_JSON, "w", encoding="utf-8") as f:
+            json.dump(list(pending_map.values()), f, ensure_ascii=False, indent=2)
 
+    # Формируем списки для сайта (только активные!)
     main_users = [u for u in spisok_data if str(u.get('from_id', '')) in user_photos and u.get('is_active', True)]
     main_users.sort(key=lambda x: int(x['list_number']) if str(x['list_number']).isdigit() else 999)
     all_to_gen = main_users + unknown_users
@@ -167,7 +164,6 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
         photos_all_filtered = filter_photos_by_mode(all_user_photos, target_hashtags_all_set, image_mode)
         photos_user_filtered = filter_photos_by_mode(all_user_photos, target_hashtags_user_set, image_mode)
         
-        # СОРТИРОВКА ФОТОГРАФИЙ ПО ПОРЯДКУ ИЗ РЕДАКТОРА
         photos_all_filtered.sort(key=lambda x: order_map_all.get(x['tag'], 999))
         photos_user_filtered.sort(key=lambda x: order_map_user.get(x['tag'], 999))
         

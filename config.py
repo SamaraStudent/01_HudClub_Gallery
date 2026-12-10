@@ -3,57 +3,45 @@ import re
 
 # --- НАСТРОЙКИ ПУТЕЙ ---
 SCRIPT_DIR = Path(__file__).parent
-
-# Базовая папка с вашими данными (там, где лежат JSON-экспорты)
 BASE_DATA_DIR = Path(r"D:\PRJ_Python\00_TelegaJSON\02_HudClub")
 
-# Пути к конкретным файлам и папкам
-CHATS_ROOT = BASE_DATA_DIR / "02_ExportedChats"
+# Главная база (все ученики)
 SPISOK_JSON = BASE_DATA_DIR / "SpisokHudClub_2.0.json"
-HASHTAGS_JSON = BASE_DATA_DIR / "ListOfHashtags.json"
-NEW_USER_JSON = BASE_DATA_DIR / "NEW_USER.JSON"
-# База ненужных хештегов
-IGNORED_HASHTAGS_JSON = BASE_DATA_DIR / "ignored_hashtags.json"
-# Список новых хештегов
-PENDING_HASHTAGS_JSON = BASE_DATA_DIR / "pending_hashtags.json" 
+
+# Желтые плашки (новички)
 PENDING_STUDENTS_JSON = BASE_DATA_DIR / "pending_students.json"
 
-# Папка для генерации сайта (остается внутри проекта)
+# список активных студентов
+TELEGRAM_EXPORT_JSON = BASE_DATA_DIR / "telegram_export.json"
+
+# Папки с картинами и хештегами
+CHATS_ROOT = BASE_DATA_DIR / "02_ExportedChats"
+HASHTAGS_JSON = BASE_DATA_DIR / "ListOfHashtags.json"
+IGNORED_HASHTAGS_JSON = BASE_DATA_DIR / "ignored_hashtags.json"
+PENDING_HASHTAGS_JSON = BASE_DATA_DIR / "pending_hashtags.json" 
+
+# ---  ЗАЩИТА TELEGRAM ---
+try:
+    from secretConfig import TELEGRAM_SECRETS_DIR
+    TELEGRAM_ENV_PATH = TELEGRAM_SECRETS_DIR / ".env"
+    TELEGRAM_SESSION_NAME = TELEGRAM_SECRETS_DIR / "my_session"
+except ImportError:
+    print("[WARN] Файл secretConfig.py не найден. Синхронизация с Telegram API будет недоступна.")
+    TELEGRAM_SECRETS_DIR = None
+    TELEGRAM_ENV_PATH = None
+    TELEGRAM_SESSION_NAME = None
+
+# Папка для генерации сайта
 WWW_ROOT = SCRIPT_DIR / "Gallery_Web"
 IMG_DIR_NAME = "assets"
 
-
-# --- КОНСТАНТЫ И РЕГУЛЯРКИ ---
+# --- КОНСТАНТЫ ---
 SAFE_ID_RE = re.compile(r'^[A-Za-z0-9_]+$')
+NEW_COLORS = ["#1e7a1e", "#8b1e8b", "#1e4a8b", "#8b4a1e", "#8b1e1e", "#1e8b8b", "#5a1e8b"]
 
-# Цвета бейджей «новое» для разных заданий
-NEW_COLORS = [
-    "#1e7a1e",  # зелёный
-    "#8b1e8b",  # пурпур
-    "#1e4a8b",  # синий
-    "#8b4a1e",  # оранжевый
-    "#8b1e1e",  # красный
-    "#1e8b8b",  # бирюзовый
-    "#5a1e8b",  # фиолетовый
-]
-
-# Невидимые/экзотические пробелы и BOM/ZWSP — часто попадают при копировании
 _WS_REPLACEMENTS = [
-    ('\u00a0', ' '),   # NBSP
-    ('\u202f', ' '),   # narrow NBSP
-    ('\u2007', ' '),   # figure space
-    ('\u2009', ' '),   # thin space
-    ('\u200a', ' '),   # hair space
-    ('\u2002', ' '),   # en space
-    ('\u2003', ' '),   # em space
-    ('\u2004', ' '),   # three-per-em
-    ('\u2005', ' '),   # four-per-em
-    ('\u2006', ' '),   # six-per-em
-    ('\u2008', ' '),   # punctuation space
-    ('\u205f', ' '),   # medium math space
-    ('\u3000', ' '),   # ideographic space
-    ('\u200b', ''),    # zero-width space
-    ('\u200c', ''),    # zero-width non-joiner
-    ('\u200d', ''),    # zero-width joiner
-    ('\ufeff', ''),    # BOM
+    ('\u00a0', ' '), ('\u202f', ' '), ('\u2007', ' '), ('\u2009', ' '), ('\u200a', ' '),
+    ('\u2002', ' '), ('\u2003', ' '), ('\u2004', ' '), ('\u2005', ' '), ('\u2006', ' '),
+    ('\u2008', ' '), ('\u205f', ' '), ('\u3000', ' '), ('\u200b', ''), ('\u200c', ''),
+    ('\u200d', ''), ('\ufeff', '')
 ]

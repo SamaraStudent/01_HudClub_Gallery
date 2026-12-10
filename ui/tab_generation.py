@@ -5,6 +5,7 @@ from core.generator import run_generation
 from core.hashtag_manager import load_hashtags, save_hashtags
 from core.student_manager import load_students
 from core.scanner import run_scan_and_save
+from config import PENDING_STUDENTS_JSON
 
 CATEGORIES = [
     ("Живопись", "Живопись"), ("Рисунок", "Рисунок"), ("Композиция", "Композиция"), 
@@ -220,12 +221,21 @@ def render_tab():
     active_students_count = sum(1 for s in students if s.get('is_active', True))
     total_students_count = len(students)
     
+    # Читаем количество новичков в желтой плашке
+    pending_count = 0
+    if PENDING_STUDENTS_JSON.exists() and PENDING_STUDENTS_JSON.stat().st_size > 0:
+        import json
+        with open(PENDING_STUDENTS_JSON, "r", encoding="utf-8") as f:
+            pending_count = len(json.load(f))
+            
+    total_active_now = active_students_count + pending_count
+
     with ui.row().classes('w-full items-center gap-2 mt-2 mb-2 bg-blue-50 p-3 rounded-md border border-blue-200'):
         ui.icon('info', color='blue').classes('text-xl')
         ui.label(f'Активных учеников в базе: {active_students_count}').classes('text-lg font-bold text-blue-800')
-        ui.label(f'(Всего в базе: {total_students_count})').classes('text-gray-500 text-sm')
-        ui.label('⚠️ На сайт попадут только те, у кого есть работы по выбранным хештегам.').classes('text-sm text-gray-600 ml-4 italic')
-
+        ui.label(f'+ Новые в плашке: {pending_count}').classes('text-md font-bold text-yellow-700')
+        ui.label(f'= Итого: {total_active_now} (сверяйте с Telegram)').classes('text-lg font-bold text-green-700 ml-2')
+        ui.label('⚠️ На сайт попадут только те, у кого есть работы.').classes('text-sm text-gray-600 ml-4 italic')
     # --- Блок с кнопками действий ---
     with ui.row().classes('mb-4 gap-4 items-center mt-2'):
         
