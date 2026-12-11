@@ -26,6 +26,7 @@ def render_tab():
                         ui.label(f'ID: {item.get("from_id", "")} | Последняя работа: {item.get("last_seen_date", "")}').classes('text-xs text-gray-500')
                     
                     with ui.row().classes('gap-2'):
+                        # --- Обработчик ДОБАВЛЕНИЯ ---
                         def make_add_handler(student_item):
                             def handler():
                                 with ui.dialog() as dialog, ui.card():
@@ -39,15 +40,17 @@ def render_tab():
                                         f_id = str(id_input.value or "").strip()
                                         if not name or not f_id: return
                                         
-                                        max_num = max([int(s.get('list_number', 0)) for s in students_data if str(s.get('list_number')).isdigit()] + [0])
-                                        
+                                        max_num = 0
+                                        for s in students_data:
+                                            if str(s.get('list_number', '0')).isdigit():
+                                                max_num = max(max_num, int(s.get('list_number')))
+                                                
                                         students_data.append({
                                             "name": name, "from_id": f_id, "list_number": str(max_num + 1).zfill(2),
                                             "is_active": True, "class_name": str(class_input.value or "Основной").strip()
                                         })
                                         save_students(students_data)
                                         
-                                        # Удаляем из желтой плашки
                                         cur_pending = json.loads(PENDING_STUDENTS_JSON.read_text(encoding="utf-8"))
                                         PENDING_STUDENTS_JSON.write_text(json.dumps([x for x in cur_pending if x['from_id'] != f_id], ensure_ascii=False), encoding="utf-8")
                                         refresh_ui(); dialog.close(); ui.notify('Добавлен!', type='positive')
@@ -58,8 +61,19 @@ def render_tab():
                                 dialog.open()
                             return handler
 
-                        ui.button('В базу', on_click=make_add_handler(item)).classes('bg-green-600 text-white').props('dense')
+                        # --- Обработчик ИГНОРА (удаления) ---
+                        def make_ignore_handler(f_id):
+                            def handler():
+                                cur_pending = json.loads(PENDING_STUDENTS_JSON.read_text(encoding="utf-8"))
+                                new_pending = [x for x in cur_pending if x.get('from_id') != f_id]
+                                PENDING_STUDENTS_JSON.write_text(json.dumps(new_pending, ensure_ascii=False, indent=2), encoding="utf-8")
+                                refresh_ui()
+                                ui.notify('Запись удалена из плашки', type='info')
+                            return handler
 
+                        # --- Сами кнопки ---
+                        ui.button('В базу', icon='add', on_click=make_add_handler(item)).classes('bg-green-600 text-white').props('dense')
+                        ui.button('Игнор', icon='delete', on_click=make_ignore_handler(item.get('from_id', ''))).classes('bg-gray-400 text-white').props('dense')
     @ui.refreshable
     def render_table():
         filtered_data = students_data if show_all.value else [s for s in students_data if s.get('is_active', True)]

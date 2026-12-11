@@ -1,5 +1,7 @@
 import json
+from pathlib import Path
 from core.parser import get_message_hashtags
+from config import ADMIN_IDS
 
 def collect_user_data(json_files, target_hashtags_all_set, target_hashtags_user_set, new_review_map, new_reviews):
     user_photos = {}
@@ -17,10 +19,15 @@ def collect_user_data(json_files, target_hashtags_all_set, target_hashtags_user_
         except Exception as e:
             print(f"  [warn] Не удалось прочитать {jfile}: {e}")
             continue
+        
         for msg in data.get("messages", []):
             if msg.get("type") != "message": continue
+            
             f_id = str(msg.get("from_id", ""))
-            if not f_id: continue
+            # ФИЛЬТР: Только реальные пользователи и не админы
+            if not f_id or not f_id.startswith('user') or f_id in ADMIN_IDS:
+                continue
+                
             msg_tags = get_message_hashtags(msg)
             found_tags = [t for t in msg_tags if t in all_target_tags]
             if found_tags:
@@ -38,10 +45,14 @@ def collect_user_data(json_files, target_hashtags_all_set, target_hashtags_user_
                 data = json.load(f)
         except Exception as e:
             continue
+            
         for msg in data.get("messages", []):
             if msg.get("type") != "message": continue
+            
             f_id = str(msg.get("from_id", ""))
-            if not f_id: continue
+            # ФИЛЬТР: Только реальные пользователи и не админы
+            if not f_id or not f_id.startswith('user') or f_id in ADMIN_IDS:
+                continue
 
             potential_names[f_id] = msg.get("from", f"User_{f_id}")
             rel_path = msg.get("photo") or msg.get("file")

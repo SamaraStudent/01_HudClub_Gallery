@@ -1,6 +1,14 @@
 from pathlib import Path
 import re
 
+# ID администраторов, которых не нужно добавлять в ученики
+ADMIN_IDS = [
+    "user8572520785",  # Олег Зак Бизнес
+    "user420003870",   # Олег Леонидович Зак
+    "user1041961475",  # Вова Юсупов (Владимир Юсупов)
+    "user8112758386",  # VovaYus
+]
+
 # --- НАСТРОЙКИ ПУТЕЙ ---
 SCRIPT_DIR = Path(__file__).parent
 BASE_DATA_DIR = Path(r"D:\PRJ_Python\00_TelegaJSON\02_HudClub")
