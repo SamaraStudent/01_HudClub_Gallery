@@ -8,38 +8,39 @@ from core.scanner import run_scan_and_save
 from config import PENDING_STUDENTS_JSON
 
 CATEGORIES = [
-    ("Живопись", "Живопись"), ("Рисунок", "Рисунок"), ("Композиция", "Композиция"), 
-    ("Декоративная живопись и композиция", "Декоративка"), ("Пленэр", "Пленэр")
+    ("Живопись", "Живопись"), 
+    ("Рисунок", "Рисунок"), 
+    ("Композиция", "Композиция"), 
+    ("Декоративная живопись и композиция", "Декоративка"), 
+    ("Пленэр", "Пленэр")
 ]
 
 def render_tab():
     hashtags_data = load_hashtags()
     
-    # Миграция: если нет поля order, ставим по порядку ID
     for i, item in enumerate(hashtags_data):
-        if 'order' not in item:
-            item['order'] = i
-        if 'order_user' not in item:
-            item['order_user'] = i
-        if 'is_active_user' not in item:
+        if 'order' not in item: item['order'] = i
+        if 'order_user' not in item: item['order_user'] = i
+        if 'is_active_user' not in item: item['is_active_user'] = item.get('is_active', False)
+    
+    sync_mode = ui.switch('Синхронизировать хештеги', value=True).classes('text-lg font-bold text-blue-600')
+    
+    # === ФИКС: Принудительная синхронизация при загрузке ===
+    if sync_mode.value:
+        for item in hashtags_data:
             item['is_active_user'] = item.get('is_active', False)
     save_hashtags(hashtags_data)
-
-    sync_mode = ui.switch('Синхронизировать хештеги', value=True).classes('text-lg font-bold text-blue-600')
+    # ====================================================
 
     def open_order_dialog(field_prefix, title):
-        # Берем только ВЫБРАННЫЕ хештеги
         active_field = 'is_active' if field_prefix == 'order' else 'is_active_user'
         active_tags = [t for t in hashtags_data if t.get(active_field)]
-        
-        # Сортируем их по текущему порядку
         active_tags.sort(key=lambda x: x.get(field_prefix, 999))
         
         with ui.dialog() as dialog, ui.card().classes('w-[500px]'):
             ui.label(title).classes('text-xl font-bold mb-4')
-            ui.label('Используйте стрелки для изменения порядка. На сайт работы будут выводиться в этом порядке.').classes('text-sm text-gray-500 mb-4')
+            ui.label('Используйте стрелки для изменения порядка.').classes('text-sm text-gray-500 mb-4')
             
-            # Функция для обновления порядковых номеров после смены мест
             def update_orders():
                 for new_idx, t in enumerate(active_tags):
                     t[field_prefix] = new_idx
@@ -57,18 +58,14 @@ def render_tab():
                             with ui.row().classes('gap-1'):
                                 def move_up(idx=i):
                                     if idx > 0:
-                                        # Меняем элементы местами в списке
                                         active_tags[idx], active_tags[idx-1] = active_tags[idx-1], active_tags[idx]
                                         update_orders()
                                         render_order_list.refresh()
-                                        
                                 def move_down(idx=i):
                                     if idx < len(active_tags) - 1:
-                                        # Меняем элементы местами в списке
                                         active_tags[idx], active_tags[idx+1] = active_tags[idx+1], active_tags[idx]
                                         update_orders()
                                         render_order_list.refresh()
-
                                 ui.button(icon='arrow_upward', on_click=move_up).props('flat dense').set_enabled(i > 0)
                                 ui.button(icon='arrow_downward', on_click=move_down).props('flat dense').set_enabled(i < len(active_tags) - 1)
 
@@ -81,12 +78,9 @@ def render_tab():
 
     def update_main_icon(m_btn, c_items, field):
         act = sum(1 for i in c_items if i.get(field))
-        if act == len(c_items) and act > 0:
-            m_btn.props('icon="check_box"')
-        elif act == 0:
-            m_btn.props('icon="check_box_outline_blank"')
-        else:
-            m_btn.props('icon="indeterminate_check_box"')
+        if act == len(c_items) and act > 0: m_btn.props('icon="check_box"')
+        elif act == 0: m_btn.props('icon="check_box_outline_blank"')
+        else: m_btn.props('icon="indeterminate_check_box"')
 
     def create_row(field):
         menu_refs = []
@@ -117,10 +111,8 @@ def render_tab():
                                     save_hashtags(hashtags_data)
                                     update_main_icon(m_btn, c_items, f)
                                     if sync_mode.value:
-                                        if f == 'is_active':
-                                            render_row_user.refresh()
-                                        else:
-                                            render_row_all.refresh()
+                                        if f == 'is_active': render_row_user.refresh()
+                                        else: render_row_all.refresh()
                                 
                                 cb.on_value_change(on_child_change)
 
@@ -133,14 +125,11 @@ def render_tab():
                                         it['is_active'] = target_val
                                         it['is_active_user'] = target_val
                                 save_hashtags(hashtags_data)
-                                for cb in m_cbs: 
-                                    cb.value = target_val
+                                for cb in m_cbs: cb.value = target_val
                                 update_main_icon(m_btn, c_items, f)
                                 if sync_mode.value:
-                                    if f == 'is_active':
-                                        render_row_user.refresh()
-                                    else:
-                                        render_row_all.refresh()
+                                    if f == 'is_active': render_row_user.refresh()
+                                    else: render_row_all.refresh()
 
                             main_btn.on('click.stop', on_main_click)
                     
@@ -157,12 +146,27 @@ def render_tab():
 
     @ui.refreshable
     def render_row_all():
-        ui.label('Набор для Общей выставки').classes('text-lg font-bold text-gray-700 mt-2 mb-1')
+        with ui.row().classes('w-full items-center justify-between mt-2 mb-1'):
+            ui.label('Набор для Общей выставки').classes('text-lg font-bold text-gray-700')
+            def clear_all():
+                for item in hashtags_data:
+                    item['is_active'] = False
+                    if sync_mode.value: item['is_active_user'] = False
+                save_hashtags(hashtags_data)
+                refresh_all_rows()
+            ui.button('Очистить', icon='delete_sweep', on_click=clear_all).props('flat dense color=grey')
         create_row('is_active')
 
     @ui.refreshable
     def render_row_user():
-        ui.label('Набор для Страниц авторов').classes('text-lg font-bold text-gray-700 mt-2 mb-1')
+        with ui.row().classes('w-full items-center justify-between mt-2 mb-1'):
+            ui.label('Набор для Страниц авторов').classes('text-lg font-bold text-gray-700')
+            def clear_all_user():
+                for item in hashtags_data:
+                    item['is_active_user'] = False
+                save_hashtags(hashtags_data)
+                refresh_all_rows()
+            ui.button('Очистить', icon='delete_sweep', on_click=clear_all_user).props('flat dense color=grey')
         create_row('is_active_user')
 
     def refresh_all_rows():
@@ -194,8 +198,7 @@ def render_tab():
     sync_mode.on_value_change(on_sync_change)
     sync_mode.on_value_change(update_user_block_state)
 
-    # --- Сборка интерфейса ---
-    
+    # --- Сборка ---
     render_row_all()
 
     with ui.row().classes('w-full justify-center my-2 items-center gap-4'):
@@ -208,50 +211,43 @@ def render_tab():
         
     update_user_block_state()
 
-    # === Блок настройки нескольких фото ===
+    # === Блок настройки ===
     with ui.row().classes('w-full items-center gap-4 mt-4 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
         ui.label('Если у автора несколько работ с одним хештегом:').classes('font-bold text-gray-700')
         image_mode = ui.radio(
-            {'all': 'Все работы', 'first': 'Только первую', 'last': 'Только последнюю'}, 
-            value='all'
+            {'all': 'Все работы', 'first': 'Только первую', 'last': 'Только последнюю'}, value='all'
         ).props('inline color="blue"')
 
-    # === ПЛАШКА С КОЛИЧЕСТВОМ УЧЕНИКОВ ===
+    with ui.row().classes('w-full items-center gap-4 mt-2 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
+        show_all_students = ui.checkbox('Показывать всех студентов (включая неактивных)').classes('font-bold text-gray-700')
+
+    # === ПЛАШКА ===
     students = load_students()
     active_students_count = sum(1 for s in students if s.get('is_active', True))
-    total_students_count = len(students)
-    
-    # Читаем количество новичков в желтой плашке
     pending_count = 0
     if PENDING_STUDENTS_JSON.exists() and PENDING_STUDENTS_JSON.stat().st_size > 0:
         import json
         with open(PENDING_STUDENTS_JSON, "r", encoding="utf-8") as f:
             pending_count = len(json.load(f))
-            
     total_active_now = active_students_count + pending_count
 
     with ui.row().classes('w-full items-center gap-2 mt-2 mb-2 bg-blue-50 p-3 rounded-md border border-blue-200'):
         ui.icon('info', color='blue').classes('text-xl')
-        ui.label(f'Активных учеников в базе: {active_students_count}').classes('text-lg font-bold text-blue-800')
+        ui.label(f'Активных в базе: {active_students_count}').classes('text-lg font-bold text-blue-800')
         ui.label(f'+ Новые в плашке: {pending_count}').classes('text-md font-bold text-yellow-700')
-        ui.label(f'= Итого: {total_active_now} (сверяйте с Telegram)').classes('text-lg font-bold text-green-700 ml-2')
-        ui.label('⚠️ На сайт попадут только те, у кого есть работы.').classes('text-sm text-gray-600 ml-4 italic')
-    # --- Блок с кнопками действий ---
+        ui.label(f'= Итого: {total_active_now}').classes('text-lg font-bold text-green-700 ml-2')
+
+    # --- Кнопки ---
     with ui.row().classes('mb-4 gap-4 items-center mt-2'):
-        
-        generate_btn = ui.button('Сгенерировать сайт', icon='play_arrow').classes('bg-blue-500 text-white font-bold px-6 py-2 rounded-md hover:bg-blue-600 transition-colors shadow-none')
+        generate_btn = ui.button('Сгенерировать сайт', icon='play_arrow').classes('bg-blue-500 text-white font-bold px-6 py-2 rounded-md hover:bg-blue-600 shadow-none')
         
         def open_site():
             path = Path(r"D:\PRJ_Python\01_HudClub_Gallery\Gallery_Web\index.html")
-            if path.exists():
-                webbrowser.open(path.as_uri())
-            else:
-                ui.notify('Сайт еще не сгенерирован!', type='warning')
+            if path.exists(): webbrowser.open(path.as_uri())
+            else: ui.notify('Сайт еще не сгенерирован!', type='warning')
 
-        ui.button('Открыть сайт', icon='open_in_new').classes('bg-green-500 text-white font-bold px-6 py-2 rounded-md hover:bg-green-600 transition-colors shadow-none').on('click', open_site)
-        
-        ui.button('Опубликовать сайт', icon='cloud_upload').classes('bg-gray-400 text-white font-bold px-6 py-2 rounded-md hover:bg-gray-500 transition-colors shadow-none').on('click', lambda: ui.notify('Функционал публикации в разработке', type='info'))
-        
+        ui.button('Открыть сайт', icon='open_in_new').classes('bg-green-500 text-white font-bold px-6 py-2 rounded-md hover:bg-green-600 shadow-none').on('click', open_site)
+        ui.button('Опубликовать сайт', icon='cloud_upload').classes('bg-gray-400 text-white font-bold px-6 py-2 rounded-md hover:bg-gray-500 shadow-none').on('click', lambda: ui.notify('В разработке', type='info'))
         spinner = ui.spinner(size='lg', color='blue').classes('hidden')
 
     ui.label('Лог выполнения:').classes('mt-2 font-bold text-gray-500')
@@ -261,6 +257,11 @@ def render_tab():
         tags_all = [item['hashtag'] for item in hashtags_data if item.get('is_active')]
         tags_user = [item['hashtag'] for item in hashtags_data if item.get('is_active_user')]
         
+        # === ЖЕЛЕЗОБЕТОННЫЙ ФИКС: Если синхронизация включена, теги для авторов = теги для всех ===
+        if sync_mode.value:
+            tags_user = tags_all
+        # ================================================================================
+
         if not tags_all and not tags_user:
             ui.notify('Выберите хотя бы один хештег!', type='warning')
             return
@@ -275,18 +276,22 @@ def render_tab():
             new_tags_count = await run.io_bound(run_scan)
             
             if (new_tags_count or 0) > 0:
-                ui.notify(f'Найдено {new_tags_count} новых хештегов! Загляните в "Базу хештегов".', type='warning', classes='text-lg')
-                log_area.push(f"⚠️ Внимание: найдено {new_tags_count} новых хештегов.")
-            else:
-                log_area.push("Новых хештегов не найдено.")
+                ui.notify(f'Найдено {new_tags_count} новых хештегов!', type='warning', classes='text-lg')
+                log_area.push(f"⚠️ Найдено {new_tags_count} новых хештегов.")
 
             log_area.push("Запуск генерации...")
-            
             def gui_log(message):
                 print(message)
                 log_area.push(message)
             
-            success = await run.io_bound(run_generation, tags_all, tags_user, image_mode.value, gui_log)
+            success = await run.io_bound(
+                run_generation, 
+                tags_all, 
+                tags_user, 
+                image_mode.value, 
+                bool(show_all_students.value), 
+                gui_log
+            )
             
             if success:
                 log_area.push("\n✅ САЙТ УСПЕШНО СГЕНЕРИРОВАН!")

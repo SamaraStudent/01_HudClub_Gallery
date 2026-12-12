@@ -2,17 +2,14 @@ import shutil
 import json
 from datetime import datetime
 from pathlib import Path
-from config import IMG_DIR_NAME, SPISOK_JSON, CHATS_ROOT, WWW_ROOT, HASHTAGS_JSON, PENDING_STUDENTS_JSON
+from config import IMG_DIR_NAME, SPISOK_JSON, CHATS_ROOT, WWW_ROOT, HASHTAGS_JSON, PENDING_STUDENTS_JSON, ADMIN_IDS
 from core.utils import safe_id, get_russian_date, esc, load_json_file
 from core.collector import collect_user_data
 from core import renderer
 
 def filter_photos_by_mode(photos_list, target_set, mode):
-    """Фильтрует фотографии по правилу: все, только первая, только последняя."""
     valid_photos = [p for p in photos_list if p['tag'] in target_set]
-    if mode == 'all':
-        return valid_photos
-        
+    if mode == 'all': return valid_photos
     seen = set()
     result = []
     if mode == 'first':
@@ -29,19 +26,16 @@ def filter_photos_by_mode(photos_list, target_set, mode):
     return result
 
 def make_img_data(item, web_p, u):
-    """Создает словарь с данными картинки для шаблона."""
     caption = f"{u['list_number']}. {u['name']} | {item['tag']}"
     if item.get("new_idx") is not None:
         caption += f" | НОВОЕ {item['new_idx']+1}"
     return {
-        "web_p": web_p, 
-        "tag": item["tag"],
-        "new_idx": item.get("new_idx"), 
-        "new_color": item.get("new_color"),
+        "web_p": web_p, "tag": item["tag"],
+        "new_idx": item.get("new_idx"), "new_color": item.get("new_color"),
         "caption": caption
     }
 
-def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', log_func=print):
+def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', include_inactive=False, log_func=print):
     spisok_path = Path(SPISOK_JSON)
     chats_root = Path(CHATS_ROOT)
     output_dir = Path(WWW_ROOT)
@@ -58,7 +52,6 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
     order_map_all = {}
     order_map_user = {}
     
-    # Безопасное чтение хештегов
     all_hashtags = load_json_file(HASHTAGS_JSON)
     for item in all_hashtags:
         tag = item.get('hashtag')
@@ -70,7 +63,6 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
             grouped_hashtags_user.setdefault(cat, []).append(tag)
             order_map_user[tag] = item.get('order_user', 999)
 
-    # Сортировка
     for cat in grouped_hashtags_all:
         grouped_hashtags_all[cat].sort(key=lambda t: order_map_all.get(t, 999))
     grouped_hashtags_all = dict(sorted(grouped_hashtags_all.items(), key=lambda x: min(order_map_all.get(t, 999) for t in x[1]) if x[1] else 999))
@@ -92,7 +84,6 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
     if static_src.exists():
         shutil.copytree(static_src, output_dir / "static")
 
-    # Безопасное чтение базы студентов
     spisok_data = load_json_file(spisok_path)
     spisok_ids = {str(u.get('from_id', '')) for u in spisok_data}
 
@@ -108,14 +99,15 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
     unknown_users = []
     for fid in user_photos:
         if fid not in spisok_ids:
+            if not fid.startswith('user'): continue
+            if fid in ADMIN_IDS: continue
+                
             max_time = max((p['time'] for p in user_photos[fid]), default=0)
             last_date_str = datetime.fromtimestamp(max_time).strftime("%d.%m.%Y") if max_time > 0 else "Неизвестно"
             
             unknown_users.append({
-                "from_id": fid, 
-                "name": potential_names.get(fid, "Unknown"), 
-                "list_number": "?", 
-                "last_seen_date": last_date_str
+                "from_id": fid, "name": potential_names.get(fid, "Unknown"), 
+                "list_number": "?", "last_seen_date": last_date_str
             })
     
     if unknown_users:
@@ -123,12 +115,26 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
         pending_map = {p['from_id']: p for p in pending}
         for u in unknown_users:
             pending_map[u['from_id']] = u
-            
         with open(PENDING_STUDENTS_JSON, "w", encoding="utf-8") as f:
             json.dump(list(pending_map.values()), f, ensure_ascii=False, indent=2)
 
-    # Формируем списки для сайта (только активные!)
-    main_users = [u for u in spisok_data if str(u.get('from_id', '')) in user_photos and u.get('is_active', True)]
+    # === ФИЛЬТРАЦИЯ УЧЕНИКОВ ДЛЯ САЙТА ===
+    if include_inactive:
+        # Берем ВСЕХ из базы (кроме админов и групп), даже если у них нет фото
+        main_users = [
+            u for u in spisok_data 
+            if str(u.get('from_id', '')) not in ADMIN_IDS
+            and str(u.get('from_id', '')).startswith('user')
+        ]
+    else:
+        # Только активные, у кого есть фото
+        main_users = [
+            u for u in spisok_data 
+            if str(u.get('from_id', '')) in user_photos 
+            and u.get('is_active', True)
+            and str(u.get('from_id', '')) not in ADMIN_IDS
+        ]
+        
     main_users.sort(key=lambda x: int(x['list_number']) if str(x['list_number']).isdigit() else 999)
     all_to_gen = main_users + unknown_users
 
@@ -160,7 +166,6 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
         u['photos_user'] = []
         
         all_user_photos = user_photos.get(fid, [])
-        
         photos_all_filtered = filter_photos_by_mode(all_user_photos, target_hashtags_all_set, image_mode)
         photos_user_filtered = filter_photos_by_mode(all_user_photos, target_hashtags_user_set, image_mode)
         
@@ -179,7 +184,6 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
                 
         for item in photos_all_filtered:
             u['photos_all'].append(make_img_data(item, path_to_web[item['path']], u))
-            
         for item in photos_user_filtered:
             u['photos_user'].append(make_img_data(item, path_to_web[item['path']], u))
 
