@@ -9,6 +9,7 @@ ADMIN_IDS = [
     "user8112758386",  # VovaYus
 ]
 
+
 # --- НАСТРОЙКИ ПУТЕЙ ---
 SCRIPT_DIR = Path(__file__).parent
 BASE_DATA_DIR = Path(r"D:\PRJ_Python\00_TelegaJSON\02_HudClub")
@@ -27,6 +28,8 @@ CHATS_ROOT = BASE_DATA_DIR / "02_ExportedChats"
 HASHTAGS_JSON = BASE_DATA_DIR / "ListOfHashtags.json"
 IGNORED_HASHTAGS_JSON = BASE_DATA_DIR / "ignored_hashtags.json"
 PENDING_HASHTAGS_JSON = BASE_DATA_DIR / "pending_hashtags.json" 
+
+TELEGRAM_GROUPS_CACHE_JSON = BASE_DATA_DIR / "telegram_groups_cache.json"
 
 # ---  ЗАЩИТА TELEGRAM ---
 try:

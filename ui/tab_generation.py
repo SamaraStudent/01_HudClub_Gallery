@@ -1,3 +1,4 @@
+import os
 import webbrowser
 from pathlib import Path
 from nicegui import ui, run
@@ -5,7 +6,7 @@ from core.generator import run_generation
 from core.hashtag_manager import load_hashtags, save_hashtags
 from core.student_manager import load_students
 from core.scanner import run_scan_and_save
-from config import PENDING_STUDENTS_JSON
+from config import PENDING_STUDENTS_JSON, WWW_ROOT
 
 CATEGORIES = [
     ("Живопись", "Живопись"), 
@@ -14,6 +15,16 @@ CATEGORIES = [
     ("Декоративная живопись и композиция", "Декоративка"), 
     ("Пленэр", "Пленэр")
 ]
+
+def get_dir_size_mb(start_path):
+    total_size = 0
+    if not start_path.exists(): return 0
+    for dirpath, dirnames, filenames in os.walk(start_path):
+        for f in filenames:
+            fp = os.path.join(dirpath, f)
+            if not os.path.islink(fp):
+                total_size += os.path.getsize(fp)
+    return total_size / (1024 * 1024)
 
 def render_tab():
     hashtags_data = load_hashtags()
@@ -25,12 +36,10 @@ def render_tab():
     
     sync_mode = ui.switch('Синхронизировать хештеги', value=True).classes('text-lg font-bold text-blue-600')
     
-    # === ФИКС: Принудительная синхронизация при загрузке ===
     if sync_mode.value:
         for item in hashtags_data:
             item['is_active_user'] = item.get('is_active', False)
     save_hashtags(hashtags_data)
-    # ====================================================
 
     def open_order_dialog(field_prefix, title):
         active_field = 'is_active' if field_prefix == 'order' else 'is_active_user'
@@ -198,44 +207,60 @@ def render_tab():
     sync_mode.on_value_change(on_sync_change)
     sync_mode.on_value_change(update_user_block_state)
 
-    # --- Сборка ---
+    # --- Сборка интерфейса ---
+
+    # 1. Набор хештегов для общей выставки
     render_row_all()
 
+    # 2. НАСТРОЙКА ДУБЛЕЙ — СРАЗУ ПОД ВЫБОРОМ ХЕШТЕГОВ ДЛЯ ОБЩЕЙ ВЫСТАВКИ
+    with ui.row().classes('w-full items-center gap-4 mt-1 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
+        ui.label('Общая выставка (all_photos.html): если у автора несколько работ с одним хештегом:').classes('font-bold text-gray-700')
+        image_mode_all = ui.radio(
+            {'all': 'Все работы', 'first': 'Только первую', 'last': 'Только последнюю'}, value='all'
+        ).props('inline color="blue"')
+
+    # 3. Переключатель синхронизации + кнопки порядка
     with ui.row().classes('w-full justify-center my-2 items-center gap-4'):
         sync_mode.move()
         render_order_buttons()
 
+    # 4. Набор хештегов для страниц авторов
     user_container = ui.column().classes('w-full transition-opacity duration-300 mt-2')
     with user_container:
         render_row_user()
         
     update_user_block_state()
 
-    # === Блок настройки ===
-    with ui.row().classes('w-full items-center gap-4 mt-4 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
-        ui.label('Если у автора несколько работ с одним хештегом:').classes('font-bold text-gray-700')
-        image_mode = ui.radio(
+    # 5. Настройка дублей для страниц авторов — сразу под их набором хештегов
+    with ui.row().classes('w-full items-center gap-4 mt-1 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
+        ui.label('Страницы авторов (user_*.html): если у автора несколько работ с одним хештегом:').classes('font-bold text-gray-700')
+        image_mode_user = ui.radio(
             {'all': 'Все работы', 'first': 'Только первую', 'last': 'Только последнюю'}, value='all'
         ).props('inline color="blue"')
 
+    # 6. Остальные настройки
     with ui.row().classes('w-full items-center gap-4 mt-2 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
         show_all_students = ui.checkbox('Показывать всех студентов (включая неактивных)').classes('font-bold text-gray-700')
 
-    # === ПЛАШКА ===
-    students = load_students()
-    active_students_count = sum(1 for s in students if s.get('is_active', True))
-    pending_count = 0
-    if PENDING_STUDENTS_JSON.exists() and PENDING_STUDENTS_JSON.stat().st_size > 0:
-        import json
-        with open(PENDING_STUDENTS_JSON, "r", encoding="utf-8") as f:
-            pending_count = len(json.load(f))
-    total_active_now = active_students_count + pending_count
-
-    with ui.row().classes('w-full items-center gap-2 mt-2 mb-2 bg-blue-50 p-3 rounded-md border border-blue-200'):
-        ui.icon('info', color='blue').classes('text-xl')
-        ui.label(f'Активных в базе: {active_students_count}').classes('text-lg font-bold text-blue-800')
-        ui.label(f'+ Новые в плашке: {pending_count}').classes('text-md font-bold text-yellow-700')
-        ui.label(f'= Итого: {total_active_now}').classes('text-lg font-bold text-green-700 ml-2')
+    # === БЛОК: СЖАТИЕ И РАЗМЕР ===
+    with ui.row().classes('w-full items-center gap-6 mt-2 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
+        with ui.row().classes('items-center gap-2'):
+            compress_checkbox = ui.checkbox('Пересжимать картинки', value=True).classes('font-bold text-gray-700')
+            
+            ui.label('Качество JPG:').classes('font-bold text-gray-700 ml-4')
+            quality_slider = ui.slider(min=50, max=95, value=85).classes('w-48')
+            quality_slider.bind_enabled_from(compress_checkbox, 'value')
+            
+            quality_label = ui.label('85%').classes('text-md font-bold text-blue-600 w-12')
+            quality_label.bind_visibility_from(compress_checkbox, 'value')
+            
+            def update_quality_label():
+                quality_label.text = f"{quality_slider.value}%"
+            quality_slider.on_value_change(update_quality_label)
+        
+        ui.separator().props('vertical').classes('h-8')
+        
+        size_label = ui.label('Размер сайта: не сгенерирован').classes('text-md font-bold text-gray-500')
 
     # --- Кнопки ---
     with ui.row().classes('mb-4 gap-4 items-center mt-2'):
@@ -257,10 +282,8 @@ def render_tab():
         tags_all = [item['hashtag'] for item in hashtags_data if item.get('is_active')]
         tags_user = [item['hashtag'] for item in hashtags_data if item.get('is_active_user')]
         
-        # === ЖЕЛЕЗОБЕТОННЫЙ ФИКС: Если синхронизация включена, теги для авторов = теги для всех ===
         if sync_mode.value:
             tags_user = tags_all
-        # ================================================================================
 
         if not tags_all and not tags_user:
             ui.notify('Выберите хотя бы один хештег!', type='warning')
@@ -269,6 +292,8 @@ def render_tab():
         generate_btn.disable()
         spinner.classes(remove='hidden')
         log_area.clear()
+        size_label.text = 'Размер сайта: генерация...'
+        size_label.classes(replace='text-md font-bold text-blue-500 animate-pulse')
         
         try:
             log_area.push("Поиск новых хештегов в чатах...")
@@ -284,25 +309,39 @@ def render_tab():
                 print(message)
                 log_area.push(message)
             
+            safe_quality = int(quality_slider.value or 85) 
+            do_compress = bool(compress_checkbox.value)
+            
             success = await run.io_bound(
                 run_generation, 
                 tags_all, 
                 tags_user, 
-                image_mode.value, 
+                str(image_mode_all.value or 'all'),
+                str(image_mode_user.value or 'all'),
                 bool(show_all_students.value), 
+                safe_quality,
+                do_compress,
                 gui_log
             )
             
             if success:
                 log_area.push("\n✅ САЙТ УСПЕШНО СГЕНЕРИРОВАН!")
                 ui.notify('Генерация завершена!', type='positive')
+                
+                size_mb = get_dir_size_mb(WWW_ROOT)
+                size_label.text = f'Размер сайта: {size_mb:.1f} МБ'
+                size_label.classes(replace='text-md font-bold text-green-600')
             else:
                 log_area.push("\n❌ ОШИБКА ПРИ ГЕНЕРАЦИИ (см. лог)")
                 ui.notify('Произошла ошибка, проверьте лог', type='negative')
+                size_label.text = 'Размер сайта: ошибка'
+                size_label.classes(replace='text-md font-bold text-red-500')
                 
         except Exception as e:
             log_area.push(f"\n❌ КРИТИЧЕСКАЯ ОШИБКА: {str(e)}")
             ui.notify('Критическая ошибка!', type='negative')
+            size_label.text = 'Размер сайта: ошибка'
+            size_label.classes(replace='text-md font-bold text-red-500')
         finally:
             generate_btn.enable()
             spinner.classes(add='hidden')

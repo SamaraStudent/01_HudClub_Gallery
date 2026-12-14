@@ -2,14 +2,17 @@ import shutil
 import json
 from datetime import datetime
 from pathlib import Path
+from PIL import Image
 from config import IMG_DIR_NAME, SPISOK_JSON, CHATS_ROOT, WWW_ROOT, HASHTAGS_JSON, PENDING_STUDENTS_JSON, ADMIN_IDS
 from core.utils import safe_id, get_russian_date, esc, load_json_file
 from core.collector import collect_user_data
 from core import renderer
 
 def filter_photos_by_mode(photos_list, target_set, mode):
+    """Фильтрует фотографии по правилу: все, только первая, только последняя."""
     valid_photos = [p for p in photos_list if p['tag'] in target_set]
     if mode == 'all': return valid_photos
+    
     seen = set()
     result = []
     if mode == 'first':
@@ -35,7 +38,7 @@ def make_img_data(item, web_p, u):
         "caption": caption
     }
 
-def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', include_inactive=False, log_func=print):
+def run_generation(target_hashtags_all, target_hashtags_user, image_mode_all='all', image_mode_user='all', include_inactive=False, jpeg_quality=85, compress_images=True, log_func=print):
     spisok_path = Path(SPISOK_JSON)
     chats_root = Path(CHATS_ROOT)
     output_dir = Path(WWW_ROOT)
@@ -120,14 +123,12 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
 
     # === ФИЛЬТРАЦИЯ УЧЕНИКОВ ДЛЯ САЙТА ===
     if include_inactive:
-        # Берем ВСЕХ из базы (кроме админов и групп), даже если у них нет фото
         main_users = [
             u for u in spisok_data 
             if str(u.get('from_id', '')) not in ADMIN_IDS
             and str(u.get('from_id', '')).startswith('user')
         ]
     else:
-        # Только активные, у кого есть фото
         main_users = [
             u for u in spisok_data 
             if str(u.get('from_id', '')) in user_photos 
@@ -166,8 +167,10 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
         u['photos_user'] = []
         
         all_user_photos = user_photos.get(fid, [])
-        photos_all_filtered = filter_photos_by_mode(all_user_photos, target_hashtags_all_set, image_mode)
-        photos_user_filtered = filter_photos_by_mode(all_user_photos, target_hashtags_user_set, image_mode)
+        
+        # ИСПОЛЬЗУЕМ РАЗНЫЕ РЕЖИМЫ ДЛЯ ОБЩЕЙ СТРАНИЦЫ И ДЛЯ АВТОРОВ
+        photos_all_filtered = filter_photos_by_mode(all_user_photos, target_hashtags_all_set, image_mode_all)
+        photos_user_filtered = filter_photos_by_mode(all_user_photos, target_hashtags_user_set, image_mode_user)
         
         photos_all_filtered.sort(key=lambda x: order_map_all.get(x['tag'], 999))
         photos_user_filtered.sort(key=lambda x: order_map_user.get(x['tag'], 999))
@@ -178,9 +181,29 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode='all', 
         for i, item in enumerate(all_user_photos):
             if item['path'] in needed_paths:
                 src_p = item["path"]
-                fname = f"p_{i}{src_p.suffix}"
-                shutil.copy2(src_p, u_dir / fname)
-                path_to_web[src_p] = f"{IMG_DIR_NAME}/{safe_fid}/{fname}"
+                
+                if compress_images:
+                    try:
+                        img = Image.open(src_p)
+                        max_width = 1600
+                        if img.width > max_width:
+                            ratio = max_width / img.width
+                            new_height = int(img.height * ratio)
+                            img = img.resize((max_width, new_height), Image.Resampling.LANCZOS)
+                        if img.mode in ("RGBA", "P"): img = img.convert("RGB")
+                            
+                        fname = f"p_{i}.jpg"
+                        img.save(u_dir / fname, "JPEG", quality=jpeg_quality, optimize=True)
+                        path_to_web[src_p] = f"{IMG_DIR_NAME}/{safe_fid}/{fname}"
+                    except Exception as e:
+                        log_func(f"  [warn] Ошибка сжатия {src_p.name}: {e}")
+                        fname = f"p_{i}{src_p.suffix}"
+                        shutil.copy2(src_p, u_dir / fname)
+                        path_to_web[src_p] = f"{IMG_DIR_NAME}/{safe_fid}/{fname}"
+                else:
+                    fname = f"p_{i}{src_p.suffix}"
+                    shutil.copy2(src_p, u_dir / fname)
+                    path_to_web[src_p] = f"{IMG_DIR_NAME}/{safe_fid}/{fname}"
                 
         for item in photos_all_filtered:
             u['photos_all'].append(make_img_data(item, path_to_web[item['path']], u))

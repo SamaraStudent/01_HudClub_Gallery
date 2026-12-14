@@ -1,29 +1,36 @@
 import json
 import asyncio
+from pathlib import Path
 from nicegui import ui, run
 from core.student_manager import load_students, save_students, sync_with_telegram
 from core.telegram_parser import fetch_participants_from_groups, get_user_groups
-from config import PENDING_STUDENTS_JSON
+from config import PENDING_STUDENTS_JSON, TELEGRAM_GROUPS_CACHE_JSON
 
 def render_tab():
     students_data = load_students()
 
     @ui.refreshable
     def render_pending_students():
-        if not PENDING_STUDENTS_JSON.exists() or PENDING_STUDENTS_JSON.stat().st_size == 0: return
-        with open(PENDING_STUDENTS_JSON, "r", encoding="utf-8") as f:
-            pending = json.load(f)
+        if not PENDING_STUDENTS_JSON.exists() or PENDING_STUDENTS_JSON.stat().st_size == 0: 
+            return
+        try:
+            with open(PENDING_STUDENTS_JSON, "r", encoding="utf-8") as f:
+                pending = json.load(f)
+        except json.JSONDecodeError:
+            return
+            
         if not pending: return
 
         with ui.card().classes('w-full bg-yellow-50 border border-yellow-300 shadow-sm mb-6'):
             ui.label(f'⚠️ Найдены новые ученики ({len(pending)})').classes('text-xl font-bold text-yellow-700 mb-2')
-            ui.label('Эти пользователи прислали работы, но отсутствуют в базе.').classes('text-sm text-gray-600 mb-4')
+            ui.label('Эти пользователи есть в Telegram, но отсутствуют в вашей базе.').classes('text-sm text-gray-600 mb-4')
             
             for item in pending:
                 with ui.row().classes('w-full items-center justify-between bg-white p-2 rounded mb-1 shadow-sm'):
                     with ui.column().classes('gap-0'):
                         ui.label(item.get('name', 'Unknown')).classes('font-bold text-lg')
-                        ui.label(f'ID: {item.get("from_id", "")} | Последняя работа: {item.get("last_seen_date", "")}').classes('text-xs text-gray-500')
+                        last_date = item.get('last_seen_date', 'Неизвестно')
+                        ui.label(f'ID: {item.get("from_id", "")} | {last_date}').classes('text-xs text-gray-500')
                     
                     with ui.row().classes('gap-2'):
                         # --- Обработчик ДОБАВЛЕНИЯ ---
@@ -38,30 +45,45 @@ def render_tab():
                                         nonlocal students_data
                                         name = str(name_input.value or "").strip()
                                         f_id = str(id_input.value or "").strip()
-                                        if not name or not f_id: return
                                         
+                                        if not name or not f_id:
+                                            ui.notify('Заполните имя и ID!', type='warning')
+                                            return
+                                            
+                                        if any(s.get('from_id') == f_id for s in students_data):
+                                            ui.notify('Ученик с таким Telegram ID уже есть в базе!', type='negative')
+                                            return
+                                            
                                         max_num = 0
                                         for s in students_data:
-                                            if str(s.get('list_number', '0')).isdigit():
-                                                max_num = max(max_num, int(s.get('list_number')))
-                                                
+                                            num_str = str(s.get('list_number', '0'))
+                                            if num_str.isdigit():
+                                                max_num = max(max_num, int(num_str))
+                                        
                                         students_data.append({
-                                            "name": name, "from_id": f_id, "list_number": str(max_num + 1).zfill(2),
-                                            "is_active": True, "class_name": str(class_input.value or "Основной").strip()
+                                            "name": name,
+                                            "from_id": f_id,
+                                            "list_number": str(max_num + 1).zfill(2),
+                                            "is_active": True,
+                                            "class_name": str(class_input.value or "").strip() or "Основной"
                                         })
                                         save_students(students_data)
                                         
                                         cur_pending = json.loads(PENDING_STUDENTS_JSON.read_text(encoding="utf-8"))
-                                        PENDING_STUDENTS_JSON.write_text(json.dumps([x for x in cur_pending if x['from_id'] != f_id], ensure_ascii=False), encoding="utf-8")
-                                        refresh_ui(); dialog.close(); ui.notify('Добавлен!', type='positive')
-                                        
+                                        new_pending = [x for x in cur_pending if x.get('from_id') != student_item.get('from_id')]
+                                        PENDING_STUDENTS_JSON.write_text(json.dumps(new_pending, ensure_ascii=False, indent=2), encoding="utf-8")
+                                            
+                                        refresh_ui()
+                                        dialog.close()
+                                        ui.notify(f'Ученик {name} добавлен!', type='positive')
+
                                     with ui.row().classes('w-full justify-end'):
                                         ui.button('Отмена', on_click=dialog.close).props('flat')
                                         ui.button('Добавить', on_click=save).classes('bg-green-600 text-white')
                                 dialog.open()
                             return handler
 
-                        # --- Обработчик ИГНОРА (удаления) ---
+                        # --- Обработчик ИГНОРА ---
                         def make_ignore_handler(f_id):
                             def handler():
                                 cur_pending = json.loads(PENDING_STUDENTS_JSON.read_text(encoding="utf-8"))
@@ -71,9 +93,9 @@ def render_tab():
                                 ui.notify('Запись удалена из плашки', type='info')
                             return handler
 
-                        # --- Сами кнопки ---
                         ui.button('В базу', icon='add', on_click=make_add_handler(item)).classes('bg-green-600 text-white').props('dense')
                         ui.button('Игнор', icon='delete', on_click=make_ignore_handler(item.get('from_id', ''))).classes('bg-gray-400 text-white').props('dense')
+
     @ui.refreshable
     def render_table():
         filtered_data = students_data if show_all.value else [s for s in students_data if s.get('is_active', True)]
@@ -90,11 +112,34 @@ def render_tab():
         table = ui.table(columns=columns, rows=rows, row_key='list_number').classes('w-full').props('flat bordered')
         table.add_slot('body-cell-is_active', '<q-td :props="props"><q-icon v-if="props.row.is_active" name="check_circle" color="green" size="24px" /><q-icon v-else name="cancel" color="grey" size="24px" /></q-td>')
 
+        def handle_edit(e):
+            if e.args['action'] == 'edit':
+                row = e.args['data']
+                for s in students_data:
+                    if s['list_number'] == row['list_number']:
+                        s['from_id'] = row['from_id']
+                        s['class_name'] = row['class_name']
+                        break
+                save_students(students_data)
+                ui.notify('Данные обновлены', type='info')
+
+        table.on('edit', handle_edit)
+
     def refresh_ui():
         render_table.refresh()
         render_pending_students.refresh()
 
-    # --- Интерфейс ---
+    # --- Загрузка кэша групп ---
+    cached_groups = []
+    if TELEGRAM_GROUPS_CACHE_JSON.exists() and TELEGRAM_GROUPS_CACHE_JSON.stat().st_size > 0:
+        try:
+            cached_groups = json.loads(TELEGRAM_GROUPS_CACHE_JSON.read_text(encoding="utf-8"))
+        except Exception:
+            cached_groups = []
+
+    cached_options = {g["id"]: g["name"] for g in cached_groups if g.get("id") is not None}
+
+    # --- Сборка интерфейса ---
     render_pending_students()
 
     with ui.row().classes('w-full justify-between items-center mb-4'):
@@ -117,7 +162,7 @@ def render_tab():
                     ui.label('Актуализация списка из Telegram').classes('font-bold text-gray-700 mb-2')
                     ui.label('Выберите группы, в которых состоят ваши ученики. Программа выключит тех, кого там нет.').classes('text-sm text-gray-600 mb-4')
                     
-                    group_select = ui.select([], label='Выберите группы', multiple=True).classes('w-full mb-4')
+                    group_select = ui.select(cached_options, label='Выберите группы', multiple=True).classes('w-full mb-4')
                     
                     async def load_groups():
                         ui.notify('Загрузка списка групп...', type='info')
@@ -125,11 +170,20 @@ def render_tab():
                             groups = await run.io_bound(lambda: asyncio.run(get_user_groups()))
                             if groups is None: return
 
+                            # Сохраняем в кэш
+                            try:
+                                TELEGRAM_GROUPS_CACHE_JSON.write_text(
+                                    json.dumps(groups, ensure_ascii=False, indent=2),
+                                    encoding="utf-8"
+                                )
+                            except Exception as e:
+                                ui.notify(f'Не удалось сохранить кэш групп: {e}', type='warning')
+
                             options = {g['id']: g['name'] for g in groups}
                             group_select.options = options
                             group_select.value = [] # Ничего не выбрано по умолчанию
                             group_select.update()
-                            ui.notify(f'Загружено групп: {len(groups)}. Выберите нужные!', type='positive')
+                            ui.notify(f'Загружено групп: {len(groups)}. Список сохранён.', type='positive')
                         except Exception as ex:
                             ui.notify(f'Ошибка: {str(ex)}', type='negative')
 
@@ -179,12 +233,21 @@ def render_tab():
                         nonlocal students_data
                         name = str(man_name.value or "").strip()
                         f_id = str(man_id.value or "").strip()
-                        if not name or not f_id: return
+                        if not name or not f_id:
+                            ui.notify('Заполните имя и ID!', type='warning')
+                            return
                         
-                        max_num = max([int(s.get('list_number', 0)) for s in students_data if str(s.get('list_number')).isdigit()] + [0])
+                        max_num = 0
+                        for s in students_data:
+                            if str(s.get('list_number', '0')).isdigit():
+                                max_num = max(max_num, int(s.get('list_number')))
+                                
                         students_data.append({
-                            "name": name, "from_id": f_id, "list_number": str(max_num + 1).zfill(2), 
-                            "is_active": True, "class_name": man_class.value
+                            "name": name, 
+                            "from_id": f_id, 
+                            "list_number": str(max_num + 1).zfill(2), 
+                            "is_active": True, 
+                            "class_name": man_class.value
                         })
                         save_students(students_data)
                         refresh_ui()

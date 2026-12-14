@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block page_type %}user{% endblock %} 
+{% block title %}{{ user.name }}{% endblock %}
+{% block filters %}{% include 'partials/filters.html' %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>
+        <!-- history.back() вернет туда, откуда пришел пользователь -->
+        <a href="javascript:history.back()" class="author-link" title="Вернуться назад">
+            <span class="list-num-inline">{{ user.list_number }}</span>
+            {{ user.name }}
+        </a>
+    </h1>
+</div>
+<div class="gallery">
+    {% for img in user.photos_user %}
+        {% with fancybox_group="user_" + user.from_id %}
+            {% include 'partials/gallery_item.html' %}
+        {% endwith %}
+    {% endfor %}
+</div>
+{% endblock %}
