@@ -7,6 +7,7 @@ from core.hashtag_manager import load_hashtags, save_hashtags
 from core.student_manager import load_students
 from core.scanner import run_scan_and_save
 from config import PENDING_STUDENTS_JSON, WWW_ROOT
+from core.preset_manager import load_presets, save_presets, create_preset
 
 CATEGORIES = [
     ("Живопись", "Живопись"), 
@@ -27,6 +28,8 @@ def get_dir_size_mb(start_path):
     return total_size / (1024 * 1024)
 
 def render_tab():
+    # Плейсхолдер для блока пресетов (он будет в самом верху страницы)
+    preset_container = ui.column().classes('w-full')
     hashtags_data = load_hashtags()
     
     for i, item in enumerate(hashtags_data):
@@ -208,44 +211,40 @@ def render_tab():
     sync_mode.on_value_change(update_user_block_state)
 
     # --- Сборка интерфейса ---
-
-    # 1. Набор хештегов для общей выставки
     render_row_all()
 
-    # 2. НАСТРОЙКА ДУБЛЕЙ — СРАЗУ ПОД ВЫБОРОМ ХЕШТЕГОВ ДЛЯ ОБЩЕЙ ВЫСТАВКИ
     with ui.row().classes('w-full items-center gap-4 mt-1 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
         ui.label('Общая выставка (all_photos.html): если у автора несколько работ с одним хештегом:').classes('font-bold text-gray-700')
         image_mode_all = ui.radio(
             {'all': 'Все работы', 'first': 'Только первую', 'last': 'Только последнюю'}, value='all'
         ).props('inline color="blue"')
 
-    # 3. Переключатель синхронизации + кнопки порядка
+    with ui.row().classes('w-full items-center gap-4 mt-1 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
+        show_empty_cells_cb = ui.checkbox('Показывать пустые ячейки (только общая выставка)').classes('font-bold text-gray-700')
+
     with ui.row().classes('w-full justify-center my-2 items-center gap-4'):
         sync_mode.move()
         render_order_buttons()
 
-    # 4. Набор хештегов для страниц авторов
     user_container = ui.column().classes('w-full transition-opacity duration-300 mt-2')
     with user_container:
         render_row_user()
         
     update_user_block_state()
 
-    # 5. Настройка дублей для страниц авторов — сразу под их набором хештегов
     with ui.row().classes('w-full items-center gap-4 mt-1 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
         ui.label('Страницы авторов (user_*.html): если у автора несколько работ с одним хештегом:').classes('font-bold text-gray-700')
         image_mode_user = ui.radio(
             {'all': 'Все работы', 'first': 'Только первую', 'last': 'Только последнюю'}, value='all'
         ).props('inline color="blue"')
 
-    # 6. Остальные настройки
-    with ui.row().classes('w-full items-center gap-4 mt-2 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
+    with ui.row().classes('w-full items-cefontnter gap-4 mt-2 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
         show_all_students = ui.checkbox('Показывать всех студентов (включая неактивных)').classes('font-bold text-gray-700')
 
-    # === БЛОК: СЖАТИЕ И РАЗМЕР ===
+    # === БЛОК: СЖАТИЕ И РАЗМЕР (галочка по умолчанию ВЫКЛЮЧЕНА) ===
     with ui.row().classes('w-full items-center gap-6 mt-2 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
         with ui.row().classes('items-center gap-2'):
-            compress_checkbox = ui.checkbox('Пересжимать картинки', value=True).classes('font-bold text-gray-700')
+            compress_checkbox = ui.checkbox('Пересжимать картинки', value=False).classes('font-bold text-gray-700')
             
             ui.label('Качество JPG:').classes('font-bold text-gray-700 ml-4')
             quality_slider = ui.slider(min=50, max=95, value=85).classes('w-48')
@@ -261,7 +260,134 @@ def render_tab():
         ui.separator().props('vertical').classes('h-8')
         
         size_label = ui.label('Размер сайта: не сгенерирован').classes('text-md font-bold text-gray-500')
+    # === БЛОК ПРЕСЕТОВ ===
+    # Флаг, чтобы не применять пресет автоматически в момент сохранения
+    suppress_preset_apply = False
+    with preset_container:
+        presets_now = load_presets()
+        preset_names = [p['name'] for p in presets_now]
 
+        with ui.row().classes('w-full items-center gap-3 bg-green-50 p-3 rounded-md border border-green-300'):
+            ui.label('🎯 Пресет настроек:').classes('font-bold text-green-800 text-lg')
+            
+            preset_select = ui.select(
+                preset_names,
+                label='Выберите пресет',
+                value=None
+            ).classes('w-72')
+
+            def apply_preset(name):
+                if not name:
+                    return
+                presets = load_presets()
+                p = next((x for x in presets if x['name'] == name), None)
+                if not p:
+                    ui.notify('Пресет не найден', type='warning')
+                    return
+
+                # 1. Устанавливаем UI-контролы
+                sync_mode.value = bool(p.get('sync_mode', True))
+                image_mode_all.value = p.get('image_mode_all', 'all')
+                image_mode_user.value = p.get('image_mode_user', 'all')
+                show_empty_cells_cb.value = bool(p.get('show_empty_cells', True))
+                show_all_students.value = bool(p.get('show_all_students', False))
+                compress_checkbox.value = bool(p.get('compress', False))
+                quality_slider.value = int(p.get('quality', 85))
+
+                # 2. Восстанавливаем данные (после того, как sync_mode мог что-то перезаписать)
+                active_all = p.get('active_all', {})
+                active_user = p.get('active_user', {})
+                for h in hashtags_data:
+                    tag = h['hashtag']
+                    h['is_active'] = tag in active_all
+                    h['is_active_user'] = tag in active_user
+                    if tag in active_all:
+                        h['order'] = active_all[tag]
+                    if tag in active_user:
+                        h['order_user'] = active_user[tag]
+
+                save_hashtags(hashtags_data)
+
+                # 3. Обновляем UI
+                refresh_all_rows()
+                render_order_buttons.refresh()
+                update_user_block_state()
+
+                ui.notify(f'Пресет «{name}» применён', type='positive')
+
+ #          def on_preset_select(e):
+ #               nonlocal suppress_preset_apply
+ #               if suppress_preset_apply:
+ #                   return
+ #               apply_preset(e.value)
+
+ #           preset_select.on_value_change(on_preset_select)
+
+            def open_save_dialog():
+                with ui.dialog() as dialog, ui.card().classes('w-96'):
+                    ui.label('💾 Сохранить настройки как пресет').classes('text-lg font-bold mb-2')
+                    ui.label('Все текущие галочки, порядок и переключатели сохранятся под этим именем.').classes('text-xs text-gray-500 mb-4')
+                    name_input = ui.input('Название (например, "Годовая развеска")').classes('w-full mb-4')
+
+                    def save():
+                        name = str(name_input.value or '').strip()
+                        if not name:
+                            ui.notify('Введите название', type='warning')
+                            return
+
+                        presets = load_presets()
+                        new_preset = create_preset(
+                            name,
+                            hashtags_data,
+                            bool(sync_mode.value),
+                            str(image_mode_all.value or 'all'),
+                            str(image_mode_user.value or 'all'),
+                            bool(show_empty_cells_cb.value),
+                            bool(show_all_students.value),
+                            bool(compress_checkbox.value),
+                            int(quality_slider.value or 85),
+                        )
+                        # Заменяем если такое имя уже есть
+                        presets = [x for x in presets if x['name'] != name]
+                        presets.append(new_preset)
+                        save_presets(presets)
+
+                        nonlocal suppress_preset_apply
+                        suppress_preset_apply = True
+                        preset_select.options = [x['name'] for x in presets]
+                        preset_select.value = name
+                        preset_select.update()
+                        suppress_preset_apply = False
+                        
+                        dialog.close()
+                        ui.notify(f'Пресет «{name}» сохранён', type='positive')
+
+                    with ui.row().classes('w-full justify-end'):
+                        ui.button('Отмена', on_click=dialog.close).props('flat')
+                        ui.button('Сохранить', on_click=save).classes('bg-green-600 text-white')
+                dialog.open()
+
+            ui.button('💾 Сохранить как пресет', on_click=open_save_dialog).classes('bg-green-600 text-white')
+
+            def delete_current():
+                if not preset_select.value:
+                    ui.notify('Выберите пресет для удаления', type='warning')
+                    return
+                presets = load_presets()
+                presets = [x for x in presets if x['name'] != preset_select.value]
+                save_presets(presets)
+                preset_select.options = [x['name'] for x in presets]
+                preset_select.value = None
+                preset_select.update()
+                ui.notify('Пресет удалён', type='info')
+
+            ui.button('🗑 Удалить', on_click=delete_current).classes('bg-red-500 text-white')
+
+            def apply_current():
+                apply_preset(preset_select.value)
+
+            ui.button('Применить', on_click=apply_current).classes('bg-blue-500 text-white')
+            
     # --- Кнопки ---
     with ui.row().classes('mb-4 gap-4 items-center mt-2'):
         generate_btn = ui.button('Сгенерировать сайт', icon='play_arrow').classes('bg-blue-500 text-white font-bold px-6 py-2 rounded-md hover:bg-blue-600 shadow-none')
@@ -321,6 +447,7 @@ def render_tab():
                 bool(show_all_students.value), 
                 safe_quality,
                 do_compress,
+                bool(show_empty_cells_cb.value),
                 gui_log
             )
             

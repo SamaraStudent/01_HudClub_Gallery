@@ -7,22 +7,100 @@
     <h1>Общая выставка <span class="title-suffix">{{ title_suffix }}</span></h1>
 </div>
 
+<div class="all-authors-table" id="allAuthorsTable">
 {% for u in all_to_gen %}
-<section class="author-block">
-    <!-- Делаем заголовок кликабельным -->
-    <h2 class="author-title">
-        <a href="user_{{ u.from_id }}.html" class="author-link" title="Перейти на страницу автора">
-            <span class="list-num-inline">{{ u.list_number }}</span>
-            {{ u.name }}
-        </a>
-    </h2>
-    <div class="gallery">
-        {% for img in u.photos_all %}
-            {% with fancybox_group="all_gallery" %}
-                {% include 'partials/gallery_item.html' %}
-            {% endwith %}
+    <div class="author-row">
+        <div class="author-cell-header">
+            <h2 class="author-title">
+                <a href="user_{{ u.from_id }}.html?from=all" class="author-link">
+                    <span class="list-num-inline">{{ u.list_number }}</span>
+                    {{ u.name }}
+                </a>
+            </h2>
+        </div>
+        {% for tag in ordered_tags %}
+            {% set photos = u.photos_by_tag.get(tag, []) %}
+            {% if photos %}
+                {% for img in photos %}
+                    <div class="author-cell">
+                        {% with fancybox_group="all_gallery" %}
+                            {% include 'partials/gallery_item.html' %}
+                        {% endwith %}
+                    </div>
+                {% endfor %}
+            {% elif show_empty_cells %}
+                <div class="author-cell" data-tags="{{ tag }}">
+                    <div class="empty-cell">
+                        <div class="tag-badge">{{ tag }}</div>
+                    </div>
+                </div>
+            {% endif %}
         {% endfor %}
     </div>
-</section>
 {% endfor %}
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const table = document.getElementById('allAuthorsTable');
+    if (!table) return;
+
+    // ==== МЫШЬ: горизонталь — таблице, вертикаль — странице ====
+    let isDown = false;
+    let startX, startY;
+    let startScrollLeft, startScrollTop;
+
+    table.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return; // только левая кнопка
+        // Не мешаем кликам по картинкам/ссылкам (Fancybox)
+        if (e.target.closest('a') || e.target.tagName === 'IMG') return;
+
+        isDown = true;
+        table.classList.add('grabbing');
+        document.body.classList.add('drag-scrolling');
+
+        startX = e.pageX;
+        startY = e.pageY;
+        startScrollLeft = table.scrollLeft;
+        startScrollTop = window.scrollY || document.documentElement.scrollTop;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!isDown) return;
+        e.preventDefault();
+
+        const dx = e.pageX - startX;
+        const dy = e.pageY - startY;
+
+        table.scrollLeft = startScrollLeft - dx * 1.2;
+        window.scrollTo(0, startScrollTop - dy * 1.2);
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (!isDown) return;
+        isDown = false;
+        table.classList.remove('grabbing');
+        document.body.classList.remove('drag-scrolling');
+    });
+
+    // ==== ТАЧ: то же самое ====
+    let touchStartX = 0, touchStartY = 0;
+    let touchScrollLeft = 0, touchScrollTop = 0;
+
+    table.addEventListener('touchstart', (e) => {
+        if (e.target.closest('a') || e.target.tagName === 'IMG') return;
+        touchStartX = e.touches[0].pageX;
+        touchStartY = e.touches[0].pageY;
+        touchScrollLeft = table.scrollLeft;
+        touchScrollTop = window.scrollY;
+    }, { passive: true });
+
+    table.addEventListener('touchmove', (e) => {
+        const dx = touchStartX - e.touches[0].pageX;
+        const dy = touchStartY - e.touches[0].pageY;
+        table.scrollLeft = touchScrollLeft + dx;
+        window.scrollTo(0, touchScrollTop + dy);
+    }, { passive: true });
+});
+</script>
 {% endblock %}

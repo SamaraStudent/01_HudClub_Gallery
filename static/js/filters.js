@@ -48,7 +48,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function applyFilters() {
         const galleryItems = document.querySelectorAll('.gallery-item');
-        const authorBlocks = document.querySelectorAll('.author-block');
+        const emptyCells = document.querySelectorAll('.empty-cell');
+        const authorCells = document.querySelectorAll('.author-cell');
+        const authorRows = document.querySelectorAll('.author-row, .author-block');
 
         const activeTags = new Set();
         const activeNews = new Set();
@@ -66,20 +68,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const hasActiveTagFilter = activeTags.size > 0;
         const hasNewCheckboxes = root.querySelectorAll('.new-checkbox').length > 0;
 
+        function isTagVisible(tags) {
+            if (!anyTagFilterExists) return true;
+            if (!hasActiveTagFilter) return false;
+            if (tags.length === 0) return true;
+            return tags.some(t => activeTags.has(t));
+        }
+
+        // 1. Картинки
         galleryItems.forEach(item => {
             const tags = (item.dataset.tags || '').split(/\s+/).filter(Boolean);
             const newIdx = item.dataset.new;
 
-            let tagOk = true;
-            if (anyTagFilterExists) {
-                if (!hasActiveTagFilter) {
-                    tagOk = false;
-                } else if (tags.length === 0) {
-                    tagOk = true;
-                } else {
-                    tagOk = tags.some(t => activeTags.has(t));
-                }
-            }
+            const tagOk = isTagVisible(tags);
 
             let newOk = true;
             if (newIdx !== undefined && newIdx !== '' && hasNewCheckboxes) {
@@ -89,10 +90,29 @@ document.addEventListener('DOMContentLoaded', () => {
             item.style.display = (tagOk && newOk) ? '' : 'none';
         });
 
-        authorBlocks.forEach(block => {
-            const visible = [...block.querySelectorAll('.gallery-item')]
+        // 2. Пустые ячейки
+        emptyCells.forEach(cell => {
+            const host = cell.closest('.author-cell') || cell;
+            const tags = (host.dataset.tags || cell.dataset.tags || '').split(/\s+/).filter(Boolean);
+            const tagOk = isTagVisible(tags);
+            host.style.display = tagOk ? '' : 'none';
+        });
+
+        // 3. Обёртки .author-cell с картинками
+        authorCells.forEach(cell => {
+            if (cell.querySelector('.empty-cell')) return;
+            const hasVisible = [...cell.querySelectorAll('.gallery-item')]
                 .some(el => el.style.display !== 'none');
-            block.style.display = visible ? '' : 'none';
+            cell.style.display = hasVisible ? '' : 'none';
+        });
+
+        // 4. Строки/блоки авторов
+        authorRows.forEach(row => {
+            const hasCells = row.querySelector('.author-cell') !== null;
+            const visible = hasCells
+                ? [...row.querySelectorAll('.author-cell')].some(c => c.style.display !== 'none')
+                : [...row.querySelectorAll('.gallery-item')].some(el => el.style.display !== 'none');
+            row.style.display = visible ? '' : 'none';
         });
 
         const state = {};

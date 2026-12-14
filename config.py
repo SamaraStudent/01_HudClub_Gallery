@@ -31,6 +31,7 @@ PENDING_HASHTAGS_JSON = BASE_DATA_DIR / "pending_hashtags.json"
 
 TELEGRAM_GROUPS_CACHE_JSON = BASE_DATA_DIR / "telegram_groups_cache.json"
 
+PRESETS_JSON = BASE_DATA_DIR / "presets.json"
 # ---  ЗАЩИТА TELEGRAM ---
 try:
     from secretConfig import TELEGRAM_SECRETS_DIR

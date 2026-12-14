@@ -1,11 +1,9 @@
 from jinja2 import Environment, FileSystemLoader
 from pathlib import Path
 
-# Указываем папку с шаблонами
 env = Environment(loader=FileSystemLoader('templates'))
 
 def make_nav_buttons(all_active: bool, list_active: bool) -> str:
-    """Собирает HTML двух кнопок: 'Все' и 'Список'."""
     if all_active:
         all_btn = '<span class="btn btn-active">🖼️ Все</span>'
     else:
@@ -19,7 +17,6 @@ def make_nav_buttons(all_active: bool, list_active: bool) -> str:
     return all_btn + list_btn
 
 def render_index(main_users, unknown_users, new_count_by_user, new_reviews, title_suffix, grouped_hashtags):
-    """Рендерит страницу со списком участников (index.html)"""
     template = env.get_template('index.html')
     return template.render(
         title="Список авторов",
@@ -32,8 +29,7 @@ def render_index(main_users, unknown_users, new_count_by_user, new_reviews, titl
         grouped_hashtags=grouped_hashtags
     )
 
-def render_all_photos(all_to_gen, target_hashtags, new_reviews, title_suffix, grouped_hashtags):
-    """Рендерит страницу 'Общая выставка' (all_photos.html)"""
+def render_all_photos(all_to_gen, target_hashtags, new_reviews, title_suffix, grouped_hashtags, ordered_tags, show_empty_cells):
     template = env.get_template('all_photos.html')
     return template.render(
         title="Общая выставка",
@@ -42,11 +38,12 @@ def render_all_photos(all_to_gen, target_hashtags, new_reviews, title_suffix, gr
         target_hashtags=target_hashtags,
         new_reviews=new_reviews,
         title_suffix=title_suffix,
-        grouped_hashtags=grouped_hashtags
+        grouped_hashtags=grouped_hashtags,
+        ordered_tags=ordered_tags,
+        show_empty_cells=show_empty_cells
     )
 
 def render_user(user, target_hashtags, new_reviews, grouped_hashtags):
-    """Рендерит персональную страницу автора (user.html)"""
     template = env.get_template('user.html')
     return template.render(
         title=f"{user['list_number']}. {user['name']}",
