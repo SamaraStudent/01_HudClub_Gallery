@@ -28,8 +28,8 @@
                         {% endwith %}
                     </div>
                 {% endfor %}
-            {% elif show_empty_cells %}
-                <div class="author-cell" data-tags="{{ tag }}">
+            {% else %}
+                <div class="author-cell empty" data-tags="{{ tag }}">
                     <div class="empty-cell">
                         <div class="tag-badge">{{ tag }}</div>
                     </div>

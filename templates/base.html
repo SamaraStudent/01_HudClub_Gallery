@@ -16,7 +16,21 @@
             <input type="range" id="sizeSlider" min="160" max="900" value="320" step="10">
         </div>
         <button id="reviewToggleBtn" class="btn btn-review" title="Режим разбора">✏️ Разбор</button>
+        <button id="siteSettingsBtn" class="btn btn-settings" title="Настройки отображения">⚙️</button>
     </header>
+
+    <!-- Панель настроек отображения -->
+    <div id="site-settings-panel" class="site-settings-panel">
+        <div class="settings-title">Настройки отображения</div>
+        <label class="settings-item">
+            <input type="checkbox" id="toggleEmptyCells">
+            <span>Показывать пустые ячейки</span>
+        </label>
+        <label class="settings-item">
+            <input type="checkbox" id="toggleWrap">
+            <span>Переносить картинки</span>
+        </label>
+    </div>
 
     <canvas id="review-canvas"></canvas>
     <div id="brush-cursor"></div>
@@ -43,5 +57,6 @@
     <script src="static/js/size_slider.js"></script>
     <script src="static/js/review.js"></script>
     <script src="static/js/filters.js"></script>
+    <script src="static/js/site_settings.js"></script>
 </body>
 </html>

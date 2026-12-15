@@ -869,3 +869,73 @@ body.drag-scrolling {
     -webkit-user-drag: none;
     user-drag: none;
 }
+
+/* === Кнопка настроек и панель на сайте === */
+.btn-settings {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7px 12px !important;
+    font-size: 16px;
+    min-width: 40px;
+}
+
+.site-settings-panel {
+    position: fixed;
+    top: 70px;
+    right: 20px;
+    z-index: 2000;
+    background: rgba(20, 20, 22, 0.98);
+    border: 1px solid #2a2a32;
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    min-width: 240px;
+    backdrop-filter: blur(10px);
+}
+.site-settings-panel.open { display: flex; }
+
+.settings-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #8b8b9a;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 4px;
+}
+.settings-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 14px;
+    color: #ececf1;
+    padding: 4px 0;
+    user-select: none;
+}
+.settings-item input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #ffcc00;
+    cursor: pointer;
+}
+
+body.review-active .site-settings-panel { display: none !important; }
+
+/* Скрыть пустые ячейки (тумблер на сайте) — скрываем весь контейнер, чтобы картинки смыкались */
+body.site-hide-empty .author-cell.empty { display: none; }
+
+/* Режим переноса картинок (вместо горизонтальной ленты) */
+body.site-wrap .all-authors-table { overflow-x: visible; }
+body.site-wrap .author-row { flex-wrap: wrap; min-width: 0; }
+body.site-wrap .author-cell-header {
+    position: static;
+    width: 100%;
+    min-width: 0;
+    align-self: auto;
+    padding-right: 0;
+    padding-bottom: 10px;
+}
