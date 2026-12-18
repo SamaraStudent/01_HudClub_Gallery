@@ -18,13 +18,17 @@ if not exist "%target_dir%\index.html" goto :no_index
 
 cd /d "%target_dir%"
 
-:: 1. Сначала инициализация, потом проверка
-if not exist ".git" (
-    echo Инициализация Git...
-    git init
+:: Удаляем старый .git (может быть битым или от другого репозитория)
+if exist ".git" (
+    echo Удаление старого .git...
+    rmdir /s /q ".git" >nul 2>&1
 )
 
-:: 2. Проверка, что git работает с папкой сайта (нормализуем слэши)
+:: Инициализация
+echo Инициализация Git...
+git init
+
+:: Страховочная проверка, что git работает с папкой сайта
 for /f "delims=" %%i in ('git rev-parse --show-toplevel 2^>nul') do set "actual_repo=%%i"
 set "actual_repo_norm=%actual_repo:/=\%"
 set "target_dir_norm=%target_dir:/=\%"
@@ -33,8 +37,6 @@ if /i not "%actual_repo_norm%"=="%target_dir_norm%" (
     echo [ОШИБКА] Git работает не с папкой сайта!
     echo Ожидалось: %target_dir_norm%
     echo Фактически: %actual_repo_norm%
-    echo.
-    echo Решение: удалите папку Gallery_Web\.git и запустите снова.
     if not "%PUBLISH_NO_PAUSE%"=="1" pause
     exit /b 1
 )
