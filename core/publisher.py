@@ -6,15 +6,10 @@ import queue
 from pathlib import Path
 from datetime import datetime
 
-# Путь к .bat в корне проекта
 BAT_PATH = Path(__file__).parent.parent / "publish_site.bat"
 
 
 async def publish_site_async(log_func=print):
-    """
-    Запускает publish_site.bat и стримит его вывод в log_func в реальном времени.
-    Возвращает True, если .bat завершился с кодом 0.
-    """
     if not BAT_PATH.exists():
         log_func(f"❌ Файл .bat не найден: {BAT_PATH}")
         return False
@@ -28,6 +23,7 @@ async def publish_site_async(log_func=print):
     def run_bat():
         env = os.environ.copy()
         env["PUBLISH_NO_PAUSE"] = "1"
+        env["GIT_TERMINAL_PROMPT"] = "0"
 
         try:
             proc = subprocess.Popen(
@@ -37,22 +33,38 @@ async def publish_site_async(log_func=print):
                 stdin=subprocess.DEVNULL,
                 cwd=str(BAT_PATH.parent),
                 env=env,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                bufsize=1,
             )
         except Exception as e:
-            log_queue.put(f"❌ Не удалось запустить .bat: {e}")
+            log_queue.put(("line", f"❌ Не удалось запустить .bat: {e}"))
             state["done"] = True
             return
 
+        stdout_stream = proc.stdout
+        if stdout_stream is None:
+            log_queue.put(("line", "❌ Не удалось открыть поток вывода .bat"))
+            state["done"] = True
+            return
+
+        # Читаем бинарный поток и режем по \r и \n, иначе прогресс-строки склеиваются
+        buf = b""
         try:
-            if proc.stdout:
-                for line in proc.stdout:
-                    log_queue.put(line.rstrip())
+            while True:
+                chunk = stdout_stream.read(1024)
+                if not chunk:
+                    break
+                buf += chunk
+                parts = buf.replace(b"\r\n", b"\n").replace(b"\r", b"\n").split(b"\n")
+                buf = parts[-1]
+                for part in parts[:-1]:
+                    text = part.decode("utf-8", errors="replace").rstrip()
+                    if text:
+                        log_queue.put(("line", text))
+            if buf:
+                text = buf.decode("utf-8", errors="replace").rstrip()
+                if text:
+                    log_queue.put(("line", text))
         except Exception as e:
-            log_queue.put(f"⚠ Ошибка чтения вывода: {e}")
+            log_queue.put(("line", f"⚠ Ошибка чтения вывода: {e}"))
 
         try:
             code = proc.wait()
@@ -64,23 +76,19 @@ async def publish_site_async(log_func=print):
 
     threading.Thread(target=run_bat, daemon=True).start()
 
-    # Ждём завершения, попутно дренируя очередь в лог
     while not state["done"]:
         try:
             while True:
-                line = log_queue.get_nowait()
-                if line:
-                    log_func(line)
+                _, line = log_queue.get_nowait()
+                log_func(line)
         except queue.Empty:
             pass
-        await asyncio.sleep(0.25)
+        await asyncio.sleep(0.15)
 
-    # Дренаж остатка после завершения
     while not log_queue.empty():
         try:
-            line = log_queue.get_nowait()
-            if line:
-                log_func(line)
+            _, line = log_queue.get_nowait()
+            log_func(line)
         except queue.Empty:
             break
 

@@ -18,18 +18,25 @@ if not exist "%target_dir%\index.html" goto :no_index
 
 cd /d "%target_dir%"
 
-for /f "delims=" %%i in ('git rev-parse --show-toplevel 2^>nul') do set "actual_repo=%%i"
-if /i not "%actual_repo%"=="%target_dir%" (
-    echo [ОШИБКА] Git работает не с папкой сайта!
-    echo Ожидалось: %target_dir%
-    echo Фактически: %actual_repo%
-    if not "%PUBLISH_NO_PAUSE%"=="1" pause
-    exit /b 1
-)
-
+:: 1. Сначала инициализация, потом проверка
 if not exist ".git" (
     echo Инициализация Git...
     git init
+)
+
+:: 2. Проверка, что git работает с папкой сайта (нормализуем слэши)
+for /f "delims=" %%i in ('git rev-parse --show-toplevel 2^>nul') do set "actual_repo=%%i"
+set "actual_repo_norm=%actual_repo:/=\%"
+set "target_dir_norm=%target_dir:/=\%"
+
+if /i not "%actual_repo_norm%"=="%target_dir_norm%" (
+    echo [ОШИБКА] Git работает не с папкой сайта!
+    echo Ожидалось: %target_dir_norm%
+    echo Фактически: %actual_repo_norm%
+    echo.
+    echo Решение: удалите папку Gallery_Web\.git и запустите снова.
+    if not "%PUBLISH_NO_PAUSE%"=="1" pause
+    exit /b 1
 )
 
 echo Настройка пользователя...
@@ -56,12 +63,12 @@ git branch -D %branch% >nul 2>&1
 git branch -m %branch%
 
 echo Отправка на GitHub (может занять несколько минут)...
-git push -f origin %branch%
+git push --progress -f origin %branch%
 if %errorlevel% neq 0 goto :no_push
 
 echo Перезапуск деплоя на GitHub Pages...
 git commit --allow-empty -m "Trigger redeploy" >nul
-git push origin %branch% >nul
+git push --progress origin %branch% >nul
 
 echo ========================================
 echo Готово! Сайт опубликован.
