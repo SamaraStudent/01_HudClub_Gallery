@@ -512,16 +512,12 @@ body.review-active .header-nav { display: none !important; }
 }
 
 .tag-badge {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    display: block;
     padding: 8px 10px;
     font-size: 11px;
     font-weight: 600;
     text-align: center;
-    background: rgba(12, 12, 14, 0.85);
-    backdrop-filter: blur(8px);
+    background: #111;
     color: var(--warm);
     border-top: 1px solid var(--border-soft);
     letter-spacing: 0.02em;
@@ -811,14 +807,28 @@ body.fancybox-open .btn-list-fancy { display: inline-block; }
 .author-cell .gallery-item { width: 100%; }
 
 .empty-cell {
-    position: relative;
+    display: flex;
+    flex-direction: column;
     width: var(--thumb-size);
-    height: var(--thumb-size);
-    border: 2px dashed #333;
-    border-radius: 10px;
-    background: #0a0a0a;
     flex-shrink: 0;
-    overflow: hidden;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius);
+    overflow: visible;
+    position: relative;
+}
+
+.empty-box {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border: 2px dashed #333;
+    border-radius: var(--radius) var(--radius) 0 0;
+    background: #0a0a0a;
+    box-sizing: border-box;
+}
+
+.empty-cell .tag-badge {
+    border-radius: 0 0 var(--radius) var(--radius);
 }
 
 /* Верхний дублирующий скроллбар */

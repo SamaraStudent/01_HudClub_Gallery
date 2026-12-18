@@ -31,6 +31,7 @@
             {% else %}
                 <div class="author-cell empty" data-tags="{{ tag }}">
                     <div class="empty-cell">
+                        <div class="empty-box"></div>
                         <div class="tag-badge">{{ tag }}</div>
                     </div>
                 </div>
@@ -45,14 +46,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const table = document.getElementById('allAuthorsTable');
     if (!table) return;
 
-    // ==== МЫШЬ: горизонталь — таблице, вертикаль — странице ====
     let isDown = false;
     let startX, startY;
     let startScrollLeft, startScrollTop;
 
     table.addEventListener('mousedown', (e) => {
-        if (e.button !== 0) return; // только левая кнопка
-        // Не мешаем кликам по картинкам/ссылкам (Fancybox)
+        if (e.button !== 0) return;
         if (e.target.closest('a') || e.target.tagName === 'IMG') return;
 
         isDown = true;
@@ -83,7 +82,6 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.classList.remove('drag-scrolling');
     });
 
-    // ==== ТАЧ: то же самое ====
     let touchStartX = 0, touchStartY = 0;
     let touchScrollLeft = 0, touchScrollTop = 0;
 
