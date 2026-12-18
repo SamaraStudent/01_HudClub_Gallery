@@ -8,6 +8,7 @@ from core.hashtag_manager import load_hashtags, save_hashtags
 from core.student_manager import load_students
 from core.scanner import run_scan_and_save
 from core.preset_manager import load_presets, save_presets, create_preset, apply_preset_to_hashtags
+from core.publisher import publish_site_async
 from config import PENDING_STUDENTS_JSON, WWW_ROOT
 
 CATEGORIES = [
@@ -24,6 +25,8 @@ def get_dir_size_mb(start_path):
     if not start_path.exists():
         return 0
     for dirpath, dirnames, filenames in os.walk(start_path):
+        if '.git' in dirnames:
+            dirnames.remove('.git')
         for f in filenames:
             fp = os.path.join(dirpath, f)
             if not os.path.islink(fp):
@@ -136,21 +139,16 @@ def render_tab():
                 ''')
 
             def try_move_group(direction):
-                """Двигает все выделенные хештеги как единый блок (AE-style).
-                direction: -1 — вверх, +1 — вниз.
-                """
                 selected_indices = sorted([i for i, t in enumerate(active_tags) if t['hashtag'] in selected_set])
                 if not selected_indices:
                     return False
 
-                # Все выделенные должны иметь возможность сдвинуться
                 for i in selected_indices:
                     new_i = i + direction
                     if new_i < 0 or new_i >= len(active_tags):
                         ui.notify('Группа достигла края — движение невозможно', type='warning')
                         return False
 
-                # Сдвигаем блок
                 if direction == -1:
                     for i in selected_indices:
                         active_tags[i], active_tags[i - 1] = active_tags[i - 1], active_tags[i]
@@ -163,7 +161,6 @@ def render_tab():
             def move_up(idx, anchor_hashtag):
                 q = (search_input.value or '').strip().lower()
                 if q:
-                    # Поиск активен: двигаем только видимый элемент
                     prev_idx = None
                     for j in range(idx - 1, -1, -1):
                         if q in active_tags[j]['hashtag'].lower():
@@ -515,11 +512,13 @@ def render_tab():
                 ui.notify('Сайт еще не сгенерирован!', type='warning')
 
         ui.button('Открыть сайт', icon='open_in_new').classes('bg-green-500 text-white font-bold px-6 py-2 rounded-md hover:bg-green-600 shadow-none').on('click', open_site)
-        ui.button('Опубликовать сайт', icon='cloud_upload').classes('bg-gray-400 text-white font-bold px-6 py-2 rounded-md hover:bg-gray-500 shadow-none').on('click', lambda: ui.notify('В разработке', type='info'))
+
+        publish_btn = ui.button('Опубликовать сайт', icon='cloud_upload').classes('bg-indigo-600 text-white font-bold px-6 py-2 rounded-md hover:bg-indigo-700 shadow-none')
+
         spinner = ui.spinner(size='lg', color='blue').classes('hidden')
 
     ui.label('Лог выполнения:').classes('mt-2 font-bold text-gray-500')
-    log_area = ui.log(max_lines=100).classes('w-full h-48 font-mono text-sm bg-gray-900 text-green-400 border border-gray-700 rounded-md')
+    log_area = ui.log(max_lines=200).classes('w-full h-64 font-mono text-sm bg-gray-900 text-green-400 border border-gray-700 rounded-md')
 
     async def start_generation():
         tags_all = [item['hashtag'] for item in hashtags_data if item.get('is_active')]
@@ -533,6 +532,7 @@ def render_tab():
             return
 
         generate_btn.disable()
+        publish_btn.disable()
         spinner.classes(remove='hidden')
         log_area.clear()
         size_label.text = 'Размер сайта: генерация...'
@@ -591,6 +591,39 @@ def render_tab():
             size_label.classes(replace='text-md font-bold text-red-500')
         finally:
             generate_btn.enable()
+            publish_btn.enable()
             spinner.classes(add='hidden')
 
     generate_btn.on_click(start_generation)
+
+    async def start_publish():
+        if not Path(WWW_ROOT).exists() or not (Path(WWW_ROOT) / "index.html").exists():
+            ui.notify('Сначала сгенерируйте сайт!', type='warning')
+            return
+
+        publish_btn.disable()
+        generate_btn.disable()
+        spinner.classes(remove='hidden')
+        log_area.clear()
+
+        def gui_log(message):
+            print(message)
+            log_area.push(message)
+
+        try:
+            success = await publish_site_async(gui_log)
+            if success:
+                log_area.push("\n✅ САЙТ ОПУБЛИКОВАН НА GITHUB!")
+                ui.notify('Публикация завершена!', type='positive')
+            else:
+                log_area.push("\n❌ ОШИБКА ПУБЛИКАЦИИ (см. лог)")
+                ui.notify('Ошибка публикации, проверьте лог', type='negative')
+        except Exception as e:
+            log_area.push(f"\n❌ КРИТИЧЕСКАЯ ОШИБКА: {str(e)}")
+            ui.notify('Критическая ошибка!', type='negative')
+        finally:
+            publish_btn.enable()
+            generate_btn.enable()
+            spinner.classes(add='hidden')
+
+    publish_btn.on_click(start_publish)
