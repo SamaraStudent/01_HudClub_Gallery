@@ -25,6 +25,7 @@ def get_dir_size_mb(start_path):
     if not start_path.exists():
         return 0
     for dirpath, dirnames, filenames in os.walk(start_path):
+        # Пропускаем .git — это служебная папка, не часть сайта
         if '.git' in dirnames:
             dirnames.remove('.git')
         for f in filenames:
