@@ -18,6 +18,15 @@ if not exist "%target_dir%\index.html" goto :no_index
 
 cd /d "%target_dir%"
 
+for /f "delims=" %%i in ('git rev-parse --show-toplevel 2^>nul') do set "actual_repo=%%i"
+if /i not "%actual_repo%"=="%target_dir%" (
+    echo [ОШИБКА] Git работает не с папкой сайта!
+    echo Ожидалось: %target_dir%
+    echo Фактически: %actual_repo%
+    if not "%PUBLISH_NO_PAUSE%"=="1" pause
+    exit /b 1
+)
+
 if not exist ".git" (
     echo Инициализация Git...
     git init
