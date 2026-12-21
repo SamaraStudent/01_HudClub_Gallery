@@ -9,7 +9,7 @@
 
 <div class="all-authors-table" id="allAuthorsTable">
 {% for u in all_to_gen %}
-    <div class="author-row">
+    <div class="author-row" data-from-id="{{ u.from_id }}">
         <div class="author-cell-header">
             <h2 class="author-title">
                 <a href="user_{{ u.from_id }}.html?from=all" class="author-link">

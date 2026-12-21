@@ -10,9 +10,9 @@ def make_nav_buttons(all_active: bool, list_active: bool) -> str:
         all_btn = '<a href="all_photos.html" class="btn">🖼️ Все</a>'
 
     if list_active:
-        list_btn = '<span class="btn btn-active">📋 Список</span>'
+        list_btn = '<span class="btn btn-active" id="navListBtn">📋 Список</span>'
     else:
-        list_btn = '<a href="index.html" class="btn">📋 Список</a>'
+        list_btn = '<a href="index.html" class="btn" id="navListBtn">📋 Список</a>'
 
     return all_btn + list_btn
 

@@ -5,10 +5,20 @@
     <h1>Участники <span class="title-suffix">{{ title_suffix }}</span></h1>
 </div>
 
+<div class="list-visibility-controls">
+    <span class="list-visibility-label">Показывать на общей выставке:</span>
+    <button type="button" class="btn-vis btn-vis-on" id="visAllOn">✓ Все вкл</button>
+    <button type="button" class="btn-vis btn-vis-off" id="visAllOff">✗ Все выкл</button>
+    <span class="list-visibility-counter" id="visCounter"></span>
+</div>
+
 <ul class="user-list">
     {% for u in main_users %}
-    <li class="user-item">
-        <a class="user-link" href="user_{{ u.from_id }}.html">
+    <li class="user-item" data-from-id="{{ u.from_id }}">
+        <label class="user-check" title="Показывать на общей выставке">
+            <input type="checkbox" class="user-vis-cb" data-from-id="{{ u.from_id }}" checked>
+        </label>
+        <a class="user-link" href="user_{{ u.from_id }}.html?from=index">
             <span class="list-num">{{ u.list_number }}</span>
             <span class="user-name">{{ u.name }}</span>
             {% if u.from_id in new_count_by_user %}
@@ -32,8 +42,11 @@
 </div>
 <ul class="user-list">
     {% for u in unknown_users %}
-    <li class="user-item">
-        <a class="user-link" href="user_{{ u.from_id }}.html">
+    <li class="user-item" data-from-id="{{ u.from_id }}">
+        <label class="user-check" title="Показывать на общей выставке">
+            <input type="checkbox" class="user-vis-cb" data-from-id="{{ u.from_id }}" checked>
+        </label>
+        <a class="user-link" href="user_{{ u.from_id }}.html?from=index">
             <span class="list-num unknown">?</span>
             <span class="user-name">{{ u.name }}</span>
             {% if u.from_id in new_count_by_user %}
