@@ -763,9 +763,12 @@ body.fancybox-open .btn-list-fancy { display: inline-block; }
 }
 /* === Общая выставка: горизонтальная таблица (авторы × хештеги) === */
 .all-authors-table {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    align-items: center;      /* fallback для старых браузеров */
+    align-items: safe center; /* при переполнении ведёт себя как flex-start */
     width: 100%;
-    overflow-x: auto;   /* только горизонтальная прокрутка */
+    overflow-x: auto;
     overflow-y: hidden;
     padding: 0;
 }
