@@ -43,7 +43,7 @@ def render_all_photos(all_to_gen, target_hashtags, new_reviews, title_suffix, gr
         show_empty_cells=show_empty_cells
     )
 
-def render_user(user, target_hashtags, new_reviews, grouped_hashtags):
+def render_user(user, target_hashtags, new_reviews, grouped_hashtags, ordered_tags_user):
     template = env.get_template('user.html')
     return template.render(
         title=f"{user['list_number']}. {user['name']}",
@@ -51,5 +51,6 @@ def render_user(user, target_hashtags, new_reviews, grouped_hashtags):
         user=user,
         target_hashtags=target_hashtags,
         new_reviews=new_reviews,
-        grouped_hashtags=grouped_hashtags
+        grouped_hashtags=grouped_hashtags,
+        ordered_tags_user=ordered_tags_user
     )

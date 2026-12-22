@@ -6,8 +6,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!btn || !panel || !emptyCb || !wrapCb) return;
 
-    const KEY_EMPTY = 'siteShowEmptyCells';
-    const KEY_WRAP = 'siteWrapImages';
+    // Область хранения: страница «Все» — отдельно, все страницы авторов — общий набор
+    const pageType = document.body.dataset.pageType || 'all';
+    const pageScope = (pageType === 'user') ? 'user' : 'all';
+
+    const KEY_EMPTY = 'siteShowEmptyCells_' + pageScope;
+    const KEY_WRAP = 'siteWrapImages_' + pageScope;
+
+    // Миграция старых общих ключей (один раз): копируем в текущую область
+    ['siteShowEmptyCells', 'siteWrapImages'].forEach(oldKey => {
+        const oldVal = localStorage.getItem(oldKey);
+        if (oldVal !== null) {
+            const newKey = oldKey + '_' + pageScope;
+            if (localStorage.getItem(newKey) === null) {
+                localStorage.setItem(newKey, oldVal);
+            }
+            localStorage.removeItem(oldKey);
+        }
+    });
 
     const savedEmpty = localStorage.getItem(KEY_EMPTY);
     const savedWrap = localStorage.getItem(KEY_WRAP);

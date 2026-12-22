@@ -12,7 +12,6 @@ from core import renderer
 
 
 def _remove_readonly(func, path, exc_info):
-    """Помощник для shutil.rmtree: снимает read-only и повторяет удаление."""
     try:
         os.chmod(path, stat.S_IWRITE)
         func(path)
@@ -96,6 +95,7 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode_all='al
     ))
 
     ordered_tags = sorted(target_hashtags_all, key=lambda t: order_map_all.get(t, 999))
+    ordered_tags_user = sorted(target_hashtags_user, key=lambda t: order_map_user.get(t, 999))
 
     new_reviews = []
     new_review_map = {}
@@ -210,6 +210,7 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode_all='al
         u['photos_all'] = []
         u['photos_user'] = []
         u['photos_by_tag'] = {}
+        u['photos_by_tag_user'] = {}
 
         all_user_photos = user_photos.get(fid, [])
 
@@ -256,7 +257,9 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode_all='al
             u['photos_by_tag'].setdefault(item['tag'], []).append(img_data)
 
         for item in photos_user_filtered:
-            u['photos_user'].append(make_img_data(item, path_to_web[item['path']], u))
+            img_data = make_img_data(item, path_to_web[item['path']], u)
+            u['photos_user'].append(img_data)
+            u['photos_by_tag_user'].setdefault(item['tag'], []).append(img_data)
 
     all_html = renderer.render_all_photos(
         all_to_gen, target_hashtags_all, new_reviews, title_suffix_all,
@@ -266,7 +269,9 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode_all='al
         f.write(all_html)
 
     for u in all_to_gen:
-        u_html = renderer.render_user(u, target_hashtags_user, new_reviews, grouped_hashtags_user)
+        u_html = renderer.render_user(
+            u, target_hashtags_user, new_reviews, grouped_hashtags_user, ordered_tags_user
+        )
         with open(output_dir / f"user_{safe_id(str(u['from_id']))}.html", "w", encoding="utf-8") as f:
             f.write(u_html)
 

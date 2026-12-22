@@ -1,22 +1,50 @@
 {% extends "base.html" %}
-{% block page_type %}user{% endblock %} 
+{% block page_type %}user{% endblock %}
 {% block title %}{{ user.name }}{% endblock %}
 {% block filters %}{% include 'partials/filters.html' %}{% endblock %}
 {% block content %}
 <div class="page-header">
     <h1>
-        <!-- history.back() вернет туда, откуда пришел пользователь -->
-        <a href="javascript:history.back()" class="author-link" title="Вернуться назад">
+        <a href="#" onclick="goBackSmartly(); return false;" class="author-link" title="Вернуться назад">
             <span class="list-num-inline">{{ user.list_number }}</span>
             {{ user.name }}
         </a>
     </h1>
 </div>
-<div class="gallery">
-    {% for img in user.photos_user %}
-        {% with fancybox_group="user_" + user.from_id %}
-            {% include 'partials/gallery_item.html' %}
-        {% endwith %}
-    {% endfor %}
+
+<div class="all-authors-table">
+    <div class="author-row">
+        {% for tag in ordered_tags_user %}
+            {% set photos = user.photos_by_tag_user.get(tag, []) %}
+            {% if photos %}
+                {% for img in photos %}
+                    <div class="author-cell">
+                        {% with fancybox_group="user_" + user.from_id %}
+                            {% include 'partials/gallery_item.html' %}
+                        {% endwith %}
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="author-cell empty" data-tags="{{ tag }}">
+                    <div class="empty-cell">
+                        <div class="empty-box"></div>
+                        <div class="tag-badge">{{ tag }}</div>
+                    </div>
+                </div>
+            {% endif %}
+        {% endfor %}
+    </div>
 </div>
+
+<script>
+    function goBackSmartly() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const fromPage = urlParams.get('from');
+        if (fromPage === 'all') {
+            window.history.back();
+        } else {
+            window.location.href = 'all_photos.html';
+        }
+    }
+</script>
 {% endblock %}
