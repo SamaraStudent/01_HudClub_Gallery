@@ -9,6 +9,7 @@ from core.student_manager import load_students
 from core.scanner import run_scan_and_save
 from core.preset_manager import load_presets, save_presets, create_preset, apply_preset_to_hashtags
 from core.publisher import publish_site_async
+from core.exporter import export_works
 from config import PENDING_STUDENTS_JSON, WWW_ROOT
 
 CATEGORIES = [
@@ -25,7 +26,6 @@ def get_dir_size_mb(start_path):
     if not start_path.exists():
         return 0
     for dirpath, dirnames, filenames in os.walk(start_path):
-        # Пропускаем .git — это служебная папка, не часть сайта
         if '.git' in dirnames:
             dirnames.remove('.git')
         for f in filenames:
@@ -33,6 +33,21 @@ def get_dir_size_mb(start_path):
             if not os.path.islink(fp):
                 total_size += os.path.getsize(fp)
     return total_size / (1024 * 1024)
+
+
+def choose_folder():
+    """Открывает системный диалог выбора папки (Windows)."""
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes('-topmost', True)
+        path = filedialog.askdirectory(title='Выберите папку для сохранения работ')
+        root.destroy()
+        return path
+    except Exception:
+        return ''
 
 
 def render_tab():
@@ -516,6 +531,8 @@ def render_tab():
 
         publish_btn = ui.button('Опубликовать сайт', icon='cloud_upload').classes('bg-indigo-600 text-white font-bold px-6 py-2 rounded-md hover:bg-indigo-700 shadow-none')
 
+        download_btn = ui.button('Скачать работы', icon='download').classes('bg-teal-600 text-white font-bold px-6 py-2 rounded-md hover:bg-teal-700 shadow-none')
+
         spinner = ui.spinner(size='lg', color='blue').classes('hidden')
 
     ui.label('Лог выполнения:').classes('mt-2 font-bold text-gray-500')
@@ -534,6 +551,7 @@ def render_tab():
 
         generate_btn.disable()
         publish_btn.disable()
+        download_btn.disable()
         spinner.classes(remove='hidden')
         log_area.clear()
         size_label.text = 'Размер сайта: генерация...'
@@ -593,6 +611,7 @@ def render_tab():
         finally:
             generate_btn.enable()
             publish_btn.enable()
+            download_btn.enable()
             spinner.classes(add='hidden')
 
     generate_btn.on_click(start_generation)
@@ -604,6 +623,7 @@ def render_tab():
 
         publish_btn.disable()
         generate_btn.disable()
+        download_btn.disable()
         spinner.classes(remove='hidden')
         log_area.clear()
 
@@ -625,6 +645,54 @@ def render_tab():
         finally:
             publish_btn.enable()
             generate_btn.enable()
+            download_btn.enable()
             spinner.classes(add='hidden')
 
     publish_btn.on_click(start_publish)
+
+    async def start_download():
+        tags_all = [item['hashtag'] for item in hashtags_data if item.get('is_active')]
+        tags_user = [item['hashtag'] for item in hashtags_data if item.get('is_active_user')]
+
+        if sync_mode.value:
+            tags_user = tags_all
+
+        target_tags = list(set(tags_all) | set(tags_user))
+        if not target_tags:
+            ui.notify('Выберите хотя бы один хештег для экспорта!', type='warning')
+            return
+
+        # Выбор папки через системный диалог
+        dest_path = await run.io_bound(choose_folder)
+        if not dest_path:
+            ui.notify('Папка не выбрана — экспорт отменён', type='warning')
+            return
+
+        download_btn.disable()
+        generate_btn.disable()
+        publish_btn.disable()
+        spinner.classes(remove='hidden')
+        log_area.clear()
+
+        def gui_log(message):
+            print(message)
+            log_area.push(message)
+
+        try:
+            success = await run.io_bound(export_works, dest_path, target_tags, gui_log)
+            if success:
+                log_area.push("\n✅ ЭКСПОРТ РАБОТ ЗАВЕРШЁН!")
+                ui.notify('Работы успешно скопированы!', type='positive')
+            else:
+                log_area.push("\n❌ ОШИБКА ЭКСПОРТА (см. лог)")
+                ui.notify('Ошибка экспорта, проверьте лог', type='negative')
+        except Exception as e:
+            log_area.push(f"\n❌ КРИТИЧЕСКАЯ ОШИБКА: {str(e)}")
+            ui.notify('Критическая ошибка!', type='negative')
+        finally:
+            download_btn.enable()
+            generate_btn.enable()
+            publish_btn.enable()
+            spinner.classes(add='hidden')
+
+    download_btn.on_click(start_download)
