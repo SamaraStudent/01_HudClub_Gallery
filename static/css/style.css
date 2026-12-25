@@ -493,11 +493,12 @@ body.review-active .header-nav { display: none !important; }
     display: block;
     transition: transform 0.35s ease;
 }
-
+/* Увеличение картинки при наведении мыши было 1.04 */
 .gallery-item:hover img {
-    transform: scale(1.04);
+    transform: scale(1);
 }
 
+/* Затемнение картинки снизу */
 .gallery-overlay {
     position: absolute;
     inset: 0;
@@ -507,9 +508,10 @@ body.review-active .header-nav { display: none !important; }
     pointer-events: none;
 }
 
+/* Затемнение картинки снизу 
 .gallery-item:hover .gallery-overlay {
     opacity: 1;
-}
+}*/
 
 .tag-badge {
     display: block;
@@ -730,15 +732,10 @@ body.fancybox-open .btn-list-fancy { display: inline-block; }
 }
 
 @media (max-width: 480px) {
-    .filter-group-panel {
-        position: fixed;
-        left: 12px;
-        right: 12px;
-        top: auto;
-        bottom: 20px;
-        transform: none;
-        max-width: none;
-        max-height: 50vh;
+    .site-settings-panel {
+        right: auto;
+        left: 50%;
+        transform: translateX(-50%);
     }
 }
 
@@ -893,10 +890,17 @@ body.drag-scrolling {
     min-width: 40px;
 }
 
+/* === Якорь для кнопки настроек (по аналогии с .filter-group) === */
+.settings-anchor {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
 .site-settings-panel {
-    position: fixed;
-    top: 70px;
-    right: 20px;
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;                 /* правый край панели = правый край шестерёнки */
     z-index: 2000;
     background: rgba(20, 20, 22, 0.98);
     border: 1px solid #2a2a32;
@@ -907,6 +911,7 @@ body.drag-scrolling {
     gap: 10px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     min-width: 240px;
+    max-width: calc(100vw - 24px);
     backdrop-filter: blur(10px);
 }
 .site-settings-panel.open { display: flex; }
