@@ -1,15 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Список авторов{% endblock %}
+{% block title %}{{ page_title }}{% endblock %}
 {% block content %}
 <div class="page-header">
-    <h1>Участники <span class="title-suffix">{{ title_suffix }}</span></h1>
-</div>
-
-<div class="list-visibility-controls">
-    <span class="list-visibility-label">Показывать на общей выставке:</span>
-    <button type="button" class="btn-vis btn-vis-on" id="visAllOn">✓ Все вкл</button>
-    <button type="button" class="btn-vis btn-vis-off" id="visAllOff">✗ Все выкл</button>
-    <span class="list-visibility-counter" id="visCounter"></span>
+    <h1>
+        {{ page_title }}
+        {% if date_text %}<span class="page-date">{{ date_text }}</span>{% endif %}
+    </h1>
+    {% if show_hashtags and hashtags_line %}
+    <div class="page-hashtags">{{ hashtags_line }}</div>
+    {% endif %}
 </div>
 
 <ul class="user-list">

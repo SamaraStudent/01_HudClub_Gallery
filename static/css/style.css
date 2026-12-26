@@ -311,6 +311,7 @@ body.review-active .header-nav { display: none !important; }
 
 .page-header {
     margin-bottom: 28px;
+    text-align: center;
 }
 
 .page-header h1 {
@@ -320,6 +321,8 @@ body.review-active .header-nav { display: none !important; }
     margin: 0;
     display: flex;
     align-items: center;
+    justify-content: center;
+    text-align: center;
     gap: 12px;
     flex-wrap: wrap;
 }
@@ -340,6 +343,23 @@ body.review-active .header-nav { display: none !important; }
     font-weight: 500;
     color: var(--text-muted);
     font-size: 0.9em;
+}
+
+/* === Дата в строке заголовка и строка хештегов под ним === */
+.page-date {
+    font-size: 1em;
+    font-weight: inherit;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+/* Строка хештегов под заголовком */
+.page-hashtags {
+    margin-top: 6px;
+    font-size: 0.9rem;
+    color: var(--text-dim);
+    word-break: break-word;
+    text-align: center;
 }
 
 .list-num-inline {
@@ -493,12 +513,11 @@ body.review-active .header-nav { display: none !important; }
     display: block;
     transition: transform 0.35s ease;
 }
-/* Увеличение картинки при наведении мыши было 1.04 */
+
 .gallery-item:hover img {
-    transform: scale(1);
+    transform: scale(1.04);
 }
 
-/* Затемнение картинки снизу */
 .gallery-overlay {
     position: absolute;
     inset: 0;
@@ -508,10 +527,9 @@ body.review-active .header-nav { display: none !important; }
     pointer-events: none;
 }
 
-/* Затемнение картинки снизу 
 .gallery-item:hover .gallery-overlay {
     opacity: 1;
-}*/
+}
 
 .tag-badge {
     display: block;
@@ -732,6 +750,16 @@ body.fancybox-open .btn-list-fancy { display: inline-block; }
 }
 
 @media (max-width: 480px) {
+    .filter-group-panel {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        top: auto;
+        bottom: 20px;
+        transform: none;
+        max-width: none;
+        max-height: 50vh;
+    }
     .site-settings-panel {
         right: auto;
         left: 50%;
@@ -758,6 +786,7 @@ body.fancybox-open .btn-list-fancy { display: inline-block; }
     transform: scale(1.05);
     transition: background 0.2s, transform 0.2s;
 }
+
 /* === Общая выставка: горизонтальная таблица (авторы × хештеги) === */
 .all-authors-table {
     display: flex;
@@ -854,7 +883,7 @@ body.fancybox-open .btn-list-fancy { display: inline-block; }
     user-select: none;
 }
 
-/* ===  используем всю ширину экрана === */
+/* === используем всю ширину экрана === */
 body[data-page-type="all"] .container,
 body[data-page-type="index"] .container,
 body[data-page-type="user"] .container {
@@ -881,6 +910,12 @@ body.drag-scrolling {
 }
 
 /* === Кнопка настроек и панель на сайте === */
+.settings-anchor {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
 .btn-settings {
     display: inline-flex;
     align-items: center;
@@ -890,17 +925,10 @@ body.drag-scrolling {
     min-width: 40px;
 }
 
-/* === Якорь для кнопки настроек (по аналогии с .filter-group) === */
-.settings-anchor {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-}
-
 .site-settings-panel {
     position: absolute;
     top: calc(100% + 8px);
-    right: 0;                 /* правый край панели = правый край шестерёнки */
+    right: 0;
     z-index: 2000;
     background: rgba(20, 20, 22, 0.98);
     border: 1px solid #2a2a32;

@@ -1,10 +1,16 @@
 {% extends "base.html" %}
 {% block page_type %}all{% endblock %}
-{% block title %}Общая выставка{% endblock %}
+{% block title %}{{ page_title }}{% endblock %}
 {% block filters %}{% include 'partials/filters.html' %}{% endblock %}
 {% block content %}
 <div class="page-header">
-    <h1>Общая выставка <span class="title-suffix">{{ title_suffix }}</span></h1>
+    <h1>
+        {{ page_title }}
+        {% if date_text %}<span class="page-date">{{ date_text }}</span>{% endif %}
+    </h1>
+    {% if show_hashtags and hashtags_line %}
+    <div class="page-hashtags">{{ hashtags_line }}</div>
+    {% endif %}
 </div>
 
 <div class="all-authors-table" id="allAuthorsTable">

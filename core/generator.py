@@ -9,6 +9,7 @@ from config import IMG_DIR_NAME, SPISOK_JSON, CHATS_ROOT, WWW_ROOT, HASHTAGS_JSO
 from core.utils import safe_id, get_russian_date, esc, load_json_file
 from core.collector import collect_user_data
 from core import renderer
+from core.site_texts import load_site_texts
 
 
 def _remove_readonly(func, path, exc_info):
@@ -189,12 +190,21 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode_all='al
 
     log_func("Генерация HTML-страниц...")
 
-    title_suffix_all = f" {esc(get_russian_date())} {' '.join(esc(t) for t in target_hashtags_all)}"
-    title_suffix_user = f" {esc(get_russian_date())} {' '.join(esc(t) for t in target_hashtags_user)}"
+    site_texts = load_site_texts()
+    page_title_list = esc(str(site_texts.get("title_list") or "Участники"))
+    page_title_all = esc(str(site_texts.get("title_all") or "Общая выставка"))
+    show_hashtags = bool(site_texts.get("show_hashtags", True))
+
+    date_text = esc(get_russian_date())
+    hashtags_body = ' '.join(esc(t) for t in target_hashtags_all)
+    hashtags_line = f"Домашка: {hashtags_body}" if hashtags_body else ""
 
     index_html = renderer.render_index(
-        main_users, unknown_users, new_count_by_user, new_reviews, title_suffix_all, grouped_hashtags_all
+        main_users, unknown_users, new_count_by_user, new_reviews,
+        page_title_list, date_text, hashtags_line, show_hashtags,
+        grouped_hashtags_all,
     )
+
     with open(output_dir / "index.html", "w", encoding="utf-8") as f:
         f.write(index_html)
 
@@ -262,8 +272,9 @@ def run_generation(target_hashtags_all, target_hashtags_user, image_mode_all='al
             u['photos_by_tag_user'].setdefault(item['tag'], []).append(img_data)
 
     all_html = renderer.render_all_photos(
-        all_to_gen, target_hashtags_all, new_reviews, title_suffix_all,
-        grouped_hashtags_all, ordered_tags, show_empty_cells
+        all_to_gen, target_hashtags_all, new_reviews,
+        page_title_all, date_text, hashtags_line, show_hashtags,
+        grouped_hashtags_all, ordered_tags, show_empty_cells,
     )
     with open(output_dir / "all_photos.html", "w", encoding="utf-8") as f:
         f.write(all_html)

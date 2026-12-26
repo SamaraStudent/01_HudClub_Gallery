@@ -11,6 +11,7 @@ from core.preset_manager import load_presets, save_presets, create_preset, apply
 from core.publisher import publish_site_async
 from core.exporter import export_works
 from config import PENDING_STUDENTS_JSON, WWW_ROOT
+from core.site_texts import load_site_texts, save_site_texts
 
 CATEGORIES = [
     ("Живопись", "Живопись"), 
@@ -397,6 +398,40 @@ def render_tab():
     with ui.row().classes('w-full items-center gap-4 mt-2 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
         show_all_students = ui.checkbox('Показывать всех студентов (включая неактивных)').classes('font-bold text-gray-700')
 
+    site_texts_now = load_site_texts()
+
+    with ui.row().classes('w-full items-start gap-6 mt-2 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
+        with ui.column().classes('gap-2'):
+            ui.label('Заголовок страницы «Список» (index.html):').classes('font-bold text-gray-700')
+            title_list_input = ui.input(
+                value=site_texts_now.get('title_list', 'Участники')
+            ).classes('w-72')
+
+            ui.label('Заголовок страницы «Все» (all_photos.html):').classes('font-bold text-gray-700')
+            title_all_input = ui.input(
+                value=site_texts_now.get('title_all', 'Общая выставка')
+            ).classes('w-72')
+
+        ui.separator().props('vertical').classes('h-28')
+
+        with ui.column().classes('gap-2 justify-center'):
+            show_hashtags_cb = ui.checkbox(
+                'Показать хештеги',
+                value=bool(site_texts_now.get('show_hashtags', True)),
+            ).classes('font-bold text-gray-700')
+
+    def save_site_texts_from_ui():
+        save_site_texts({
+            'title_list': (title_list_input.value or '').strip() or 'Участники',
+            'title_all': (title_all_input.value or '').strip() or 'Общая выставка',
+            'show_hashtags': bool(show_hashtags_cb.value),
+        })
+
+    title_list_input.on_value_change(lambda e: save_site_texts_from_ui())
+    title_all_input.on_value_change(lambda e: save_site_texts_from_ui())
+    show_hashtags_cb.on_value_change(lambda e: save_site_texts_from_ui())
+
+
     with ui.row().classes('w-full items-center gap-6 mt-2 mb-2 bg-gray-50 p-3 rounded-md border border-gray-200'):
         with ui.row().classes('items-center gap-2'):
             compress_checkbox = ui.checkbox('Пересжимать картинки', value=False).classes('font-bold text-gray-700')
@@ -447,8 +482,13 @@ def render_tab():
                 show_all_students.value = bool(p.get('show_all_students', False))
                 compress_checkbox.value = bool(p.get('compress', False))
                 quality_slider.value = int(p.get('quality', 85))
+                title_list_input.value = p.get('title_list', 'Участники')
+                title_all_input.value = p.get('title_all', 'Общая выставка')
+                show_hashtags_cb.value = bool(p.get('show_hashtags', True))
+
 
                 save_hashtags(hashtags_data)
+                save_site_texts_from_ui()
                 refresh_all_rows()
                 render_order_buttons.refresh()
                 update_user_block_state()
@@ -478,6 +518,9 @@ def render_tab():
                             bool(show_all_students.value),
                             bool(compress_checkbox.value),
                             int(quality_slider.value or 85),
+                            title_list=(title_list_input.value or '').strip() or 'Участники',
+                            title_all=(title_all_input.value or '').strip() or 'Общая выставка',
+                            show_hashtags=bool(show_hashtags_cb.value),
                         )
                         presets = [x for x in presets if x['name'] != name]
                         presets.append(new_preset)

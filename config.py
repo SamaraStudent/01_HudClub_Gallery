@@ -17,6 +17,9 @@ BASE_DATA_DIR = Path(r"D:\PRJ_Python\00_TelegaJSON\02_HudClub")
 # Главная база (все ученики)
 SPISOK_JSON = BASE_DATA_DIR / "SpisokHudClub_2.0.json"
 
+# Название сайта сверху
+SITE_TEXTS_JSON = BASE_DATA_DIR / "site_texts.json"
+
 # Желтые плашки (новички)
 PENDING_STUDENTS_JSON = BASE_DATA_DIR / "pending_students.json"
 
